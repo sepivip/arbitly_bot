@@ -4,6 +4,19 @@
   "main": "index.js",
   "scripts": {
     "dev": "ts-node ./src/index.ts",
+    "sanity": "ts-node ./src/sanity.ts",
+    "sim": "ts-node ./src/main-mean-reversion-sim.ts",
+    "bot": "ts-node ./src/main-mean-reversion.ts",
+    "bot:dry-run": "DRY_RUN=true ts-node ./src/main-mean-reversion.ts",
+    "generate-keypair": "ts-node ./src/tools/generateKeypair.ts",
+    "print-tokens": "ts-node ./src/tools/printTokens.ts",
+    "print-btc-prices": "ts-node ./src/tools/printBtcPrices.ts",
+    "test-mean-reversion": "ts-node ./src/tools/testMeanReversion.ts",
+    "test-swap-once": "ts-node ./src/tools/testSwapOnce.ts",
+    "validate-config": "ts-node ./src/tools/validateConfig.ts",
+    "simulate-transactions": "ts-node ./src/tools/simulateTransactions.ts",
+    "test-new-logic": "ts-node ./src/tools/testNewLogic.ts",
+    "check-balance": "ts-node ./src/tools/checkBalance.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
@@ -18,5 +31,10 @@
     "bs58": "^6.0.0",
     "dotenv": "^16.4.7",
     "undici": "^7.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
   }
 }

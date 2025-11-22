@@ -5,6 +5,29 @@ Step up your game with real yield.
 
 ---
 
+## 📊 Mean Reversion Bot (NEW)
+
+This repository now includes a **mean-reversion trading bot** for BTC wrappers (cbBTC ↔ WBTC).
+
+**Quick Start:**
+```bash
+npm install
+cp .env.example .env
+# Edit .env with your private key and RPC
+npm run sanity        # Verify setup
+npm run sim           # Paper trading simulation
+```
+
+**Full Documentation:** See [MEAN_REVERSION_BOT.md](./MEAN_REVERSION_BOT.md)
+
+**What Changed:** See [CHANGELOG.md](./CHANGELOG.md)
+
+---
+
+## Original Arbitrage Bot
+
+---
+
 ### Introducing the Arbitrage Bot powered by Jupiter Aggregator V6
 
 #### Your gateway to automated, real-time profit on Solana.

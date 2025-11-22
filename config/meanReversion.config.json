@@ -1,0 +1,13 @@
+{
+  "upperThreshold": 0.0015,
+  "lowerThreshold": 0.0015,
+  "neutralBand": 0.001,
+  "pollIntervalMs": 5000,
+  "tradeFraction": 0.5,
+  "minTradeBtc": 0.001,
+  "slippageBps": 1,
+  "extremeSpreadThreshold": 0.01,
+  "maxConsecutiveErrors": 5,
+  "errorBackoffMs": 60000
+}
+

@@ -1,0 +1,300 @@
+import { PublicKey } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync, getAccount } from "@solana/spl-token";
+import { connection, payer } from "./config/program";
+import { TOKENS } from "./constant/address";
+import { getDirectQuote } from "./strategy/priceService";
+import { decideAction } from "./strategy/meanReversion";
+import { Holding } from "./strategy/types";
+import { executeSwap } from "./execution/executeSwap";
+import { sleep } from "./utils";
+import { loadMeanReversionConfig } from "./config/meanReversion";
+
+// Load configuration from file
+let config: ReturnType<typeof loadMeanReversionConfig>;
+try {
+  config = loadMeanReversionConfig();
+} catch (error: any) {
+  console.error("❌ Failed to load configuration:", error.message);
+  process.exit(1);
+}
+
+// Environment overrides (for DRY_RUN mode)
+const DRY_RUN = process.env.DRY_RUN === "true" || process.env.DRY_RUN === "1";
+
+/**
+ * Get token balance in human-readable units
+ */
+async function getTokenBalance(mint: PublicKey, decimals: number): Promise<number> {
+  try {
+    const ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
+    const accountInfo = await getAccount(connection, ata);
+    return Number(accountInfo.amount) / 10 ** decimals;
+  } catch (error: any) {
+    // Account doesn't exist or has no balance
+    // Check for various error messages that indicate missing account
+    const errorMsg = error.message || error.toString();
+    if (
+      errorMsg.includes("could not find account") ||
+      errorMsg.includes("TokenAccountNotFoundError") ||
+      errorMsg.includes("Invalid param: could not find account")
+    ) {
+      return 0;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Refresh balances and determine current holding
+ */
+async function refreshBalancesAndHolding(): Promise<{ holding: Holding; cbBalance: number; wbBalance: number; totalBtc: number }> {
+  const [cbBalance, wbBalance] = await Promise.all([
+    getTokenBalance(TOKENS.CBBTC.mint, TOKENS.CBBTC.decimals),
+    getTokenBalance(TOKENS.WBTC.mint, TOKENS.WBTC.decimals),
+  ]);
+
+  const holding: Holding = cbBalance > wbBalance ? "CBBTC" : "WBTC";
+  const totalBtc = cbBalance + wbBalance;
+
+  return { holding, cbBalance, wbBalance, totalBtc };
+}
+
+/**
+ * Convert BTC amount to raw units
+ */
+function toRawAmount(amountBtc: number, decimals: number = 8): bigint {
+  return BigInt(Math.round(amountBtc * 10 ** decimals));
+}
+
+/**
+ * Main mean reversion bot
+ */
+async function main() {
+  console.log("🚀 Mean Reversion Bot Starting...");
+  console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+  console.log(`Wallet: ${payer.publicKey.toBase58()}`);
+  console.log(`Mode: ${DRY_RUN ? "🔒 DRY RUN (no real swaps)" : "⚡ LIVE MODE (real swaps)"}`);
+  console.log(`Configuration:`);
+  console.log(`  Upper threshold: ${(config.upperThreshold * 100).toFixed(2)}%`);
+  console.log(`  Lower threshold: ${(config.lowerThreshold * 100).toFixed(2)}%`);
+  console.log(`  Neutral band: ${(config.neutralBand * 100).toFixed(2)}%`);
+  console.log(`  Poll interval: ${config.pollIntervalMs}ms`);
+  console.log(`  Trade amount: 100% of current token (full balance)`);
+  console.log(`  Min trade size: ${config.minTradeBtc} BTC`);
+  console.log(`  Slippage: ${config.slippageBps / 100}% (${config.slippageBps} BPS)`);
+  console.log(`  Extreme spread threshold: ${(config.extremeSpreadThreshold * 100).toFixed(2)}%`);
+  console.log(`  Max consecutive errors: ${config.maxConsecutiveErrors}`);
+  console.log(`  Error backoff: ${config.errorBackoffMs}ms`);
+  console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
+
+  // Get initial balances
+  const initial = await refreshBalancesAndHolding();
+  let holding: Holding = initial.holding;
+  let cbBalance = initial.cbBalance;
+  let wbBalance = initial.wbBalance;
+  let totalBtc = initial.totalBtc;
+
+  console.log(`Initial balances:`);
+  console.log(`  cbBTC: ${cbBalance.toFixed(8)} BTC`);
+  console.log(`  WBTC: ${wbBalance.toFixed(8)} BTC`);
+  console.log(`  Total: ${totalBtc.toFixed(8)} BTC`);
+  console.log(`  Current holding: ${holding}\n`);
+
+  if (totalBtc < config.minTradeBtc) {
+    console.error(`❌ Error: Total balance (${totalBtc.toFixed(8)} BTC) is below minimum trade size (${config.minTradeBtc} BTC)`);
+    console.error(`   Please fund your wallet with at least ${config.minTradeBtc} BTC`);
+    process.exit(1);
+  }
+
+  let iteration = 0;
+  let consecutiveErrors = 0;
+
+  console.log("Starting main loop...\n");
+
+  while (true) {
+    try {
+      iteration++;
+      consecutiveErrors = 0; // Reset on success
+
+      // Refresh balances to get current amounts
+      const refreshed = await refreshBalancesAndHolding();
+      cbBalance = refreshed.cbBalance;
+      wbBalance = refreshed.wbBalance;
+      totalBtc = refreshed.totalBtc;
+
+      // Determine current token we're "in" (whichever has balance)
+      // After a swap, we'll be in the opposite token
+      if (cbBalance === 0 && wbBalance === 0) {
+        console.error("❌ Error: No BTC balance found. Exiting.");
+        process.exit(1);
+      }
+
+      // Determine which token we're currently holding (for quoting)
+      // If both have balance, use the one with more (or cbBTC if equal)
+      const currentToken = cbBalance >= wbBalance ? "CBBTC" : "WBTC";
+      const currentBalance = currentToken === "CBBTC" ? cbBalance : wbBalance;
+      holding = currentToken as Holding;
+
+      // Get quote for MAX balance of current token in the swap direction
+      // If holding cbBTC: quote cbBTC -> WBTC
+      // If holding WBTC: quote WBTC -> cbBTC
+      const fromMint = holding === "CBBTC" ? TOKENS.CBBTC.mint : TOKENS.WBTC.mint;
+      const toMint = holding === "CBBTC" ? TOKENS.WBTC.mint : TOKENS.CBBTC.mint;
+      const quoteAmountRaw = toRawAmount(
+        currentBalance,
+        holding === "CBBTC" ? TOKENS.CBBTC.decimals : TOKENS.WBTC.decimals
+      );
+
+      // Get quote for the actual swap direction (MAX balance)
+      const swapQuote = await getDirectQuote(fromMint, toMint, quoteAmountRaw);
+
+      // Also get standardized quote cbBTC -> WBTC for ratio calculation
+      const ratioQuoteAmount = BigInt(1 * 10 ** TOKENS.CBBTC.decimals);
+      const ratioQuote = await getDirectQuote(
+        TOKENS.CBBTC.mint,
+        TOKENS.WBTC.mint,
+        ratioQuoteAmount
+      );
+
+      // Calculate actual swap amounts from MAX balance quote
+      const swapInAmount = Number(swapQuote.inAmount) / 10 ** (holding === "CBBTC" ? TOKENS.CBBTC.decimals : TOKENS.WBTC.decimals);
+      const swapOutAmount = Number(swapQuote.outAmount) / 10 ** (holding === "CBBTC" ? TOKENS.WBTC.decimals : TOKENS.CBBTC.decimals);
+
+      // Calculate ratio from ACTUAL quote (not standardized)
+      // This gives us the real ratio for the actual trade amount
+      let actualRatio: number;
+      if (holding === "CBBTC") {
+        // Quote is cbBTC → WBTC, ratio is outAmount/inAmount
+        actualRatio = swapOutAmount / swapInAmount; // WBTC/cbBTC
+      } else {
+        // Quote is WBTC → cbBTC, need to reverse for comparison
+        // If 1 WBTC → X cbBTC, then ratio (WBTC/cbBTC) = 1/X
+        actualRatio = swapInAmount / swapOutAmount; // WBTC/cbBTC (reversed)
+      }
+
+      // Also get standardized quote for display/reference
+      const ratioInAmount = Number(ratioQuote.inAmount) / 10 ** TOKENS.CBBTC.decimals;
+      const ratioOutAmount = Number(ratioQuote.outAmount) / 10 ** TOKENS.WBTC.decimals;
+      const standardizedRatio = ratioOutAmount / ratioInAmount; // WBTC/cbBTC
+
+      // Decide action based on ACTUAL ratio (from MAX balance quote)
+      const action = decideAction(actualRatio, holding, config);
+
+      const timestamp = new Date().toISOString();
+      const actualSpread = Math.abs(actualRatio - 1);
+      const tokenGainPercent = ((swapOutAmount - swapInAmount) / swapInAmount) * 100;
+      console.log(`[${timestamp}] Iteration #${iteration}`);
+      console.log(`  Current holding: ${holding} (${currentBalance.toFixed(8)} BTC)`);
+      console.log(`  Quote for MAX balance: ${swapInAmount.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+      console.log(`  Token gain: ${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}%`);
+      console.log(`  Ratio (from actual quote): ${actualRatio.toFixed(6)} (WBTC/cbBTC)`);
+      console.log(`  Ratio (standardized 1 BTC): ${standardizedRatio.toFixed(6)} (for reference)`);
+      console.log(`  Spread: ${(actualSpread * 100).toFixed(4)}%`);
+      console.log(`  Balances: cbBTC: ${cbBalance.toFixed(8)}, WBTC: ${wbBalance.toFixed(8)}`);
+      console.log(`  Action: ${action.type}`);
+
+      // Kill-switch: Check for extreme spreads (possible depeg)
+      if (actualSpread > config.extremeSpreadThreshold) {
+        console.log(`  🚨 KILL-SWITCH: Extreme spread detected (${(actualSpread * 100).toFixed(2)}% > ${(config.extremeSpreadThreshold * 100).toFixed(2)}%)`);
+        console.log(`  ⚠️  Possible depeg detected. Skipping all trades for safety.`);
+        await sleep(config.pollIntervalMs);
+        continue;
+      }
+
+      if (action.type === "HOLD") {
+        console.log(`  ⏸️  Holding position\n`);
+        await sleep(config.pollIntervalMs);
+        continue;
+      }
+
+      // Swap 100% of current token (MAX balance)
+      const amountToTrade = currentBalance;
+
+      if (amountToTrade < config.minTradeBtc) {
+        console.log(`  ⚠️  Trade amount (${amountToTrade.toFixed(8)} BTC) below minimum (${config.minTradeBtc} BTC). Skipping.\n`);
+        await sleep(config.pollIntervalMs);
+        continue;
+      }
+
+      // Use the quote we already fetched (for MAX balance)
+      const amountRaw = quoteAmountRaw;
+
+      if (DRY_RUN) {
+        console.log(`  [DRY RUN] Would swap 100%: ${amountToTrade.toFixed(8)} ${holding} → ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+        console.log(`  [DRY RUN] Expected output: ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+        console.log(`  [DRY RUN] Amount (raw): ${amountRaw.toString()}`);
+        console.log(`  [DRY RUN] Slippage: ${config.slippageBps / 100}% (${config.slippageBps} BPS)`);
+        console.log(`  [DRY RUN] After swap, will reverse direction and quote for MAX balance of new token\n`);
+      } else {
+        console.log(`  🔄 Executing swap (100%): ${amountToTrade.toFixed(8)} ${holding} → ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+        console.log(`  Expected output: ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+
+        try {
+          // Pass the quote we already fetched (from Lite API)
+          const signature = await executeSwap({
+            inputMint: fromMint,
+            outputMint: toMint,
+            amountIn: amountRaw,
+            slippageBps: config.slippageBps,
+            quote: swapQuote, // Use the quote we already have
+          });
+
+          console.log(`  ✅ Swap executed! Signature: ${signature}`);
+          console.log(`  📊 View on Solscan: https://solscan.io/tx/${signature}`);
+          console.log(`  💰 Transaction cost optimized: shared accounts, auto priority fee, dynamic compute units`);
+
+          // Wait a bit for transaction to settle
+          await sleep(2000);
+
+          // Refresh balances
+          const refreshed = await refreshBalancesAndHolding();
+          holding = refreshed.holding;
+          cbBalance = refreshed.cbBalance;
+          wbBalance = refreshed.wbBalance;
+          totalBtc = refreshed.totalBtc;
+
+          console.log(`  📈 Updated balances:`);
+          console.log(`     cbBTC: ${cbBalance.toFixed(8)} BTC`);
+          console.log(`     WBTC: ${wbBalance.toFixed(8)} BTC`);
+          console.log(`     Total: ${totalBtc.toFixed(8)} BTC`);
+          console.log(`     Holding: ${holding}\n`);
+          
+          consecutiveErrors = 0; // Reset error counter on successful swap
+        } catch (swapError: any) {
+          consecutiveErrors++;
+          console.error(`  ❌ Swap failed: ${swapError.message || swapError}`);
+          
+          if (consecutiveErrors >= config.maxConsecutiveErrors) {
+            console.error(`\n🚨 KILL-SWITCH: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`);
+            console.error(`   Backing off for ${config.errorBackoffMs}ms before retrying...`);
+            await sleep(config.errorBackoffMs);
+            consecutiveErrors = 0; // Reset after backoff
+          } else {
+            console.log(`  ⏸️  Continuing to next iteration... (${consecutiveErrors}/${config.maxConsecutiveErrors} errors)\n`);
+          }
+        }
+      }
+
+      await sleep(config.pollIntervalMs);
+    } catch (error: any) {
+      consecutiveErrors++;
+      console.error(`❌ Error in iteration #${iteration}:`, error.message || error);
+
+      if (consecutiveErrors >= config.maxConsecutiveErrors) {
+        console.error(`\n🚨 KILL-SWITCH: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`);
+        console.error(`   Backing off for ${config.errorBackoffMs}ms before retrying...`);
+        await sleep(config.errorBackoffMs);
+        consecutiveErrors = 0; // Reset after backoff
+      } else {
+        console.log(`Retrying in ${config.pollIntervalMs}ms... (${consecutiveErrors}/${config.maxConsecutiveErrors} errors)\n`);
+        await sleep(config.pollIntervalMs);
+      }
+    }
+  }
+}
+
+main().catch((error) => {
+  console.error("❌ Fatal error:", error);
+  process.exit(1);
+});
+

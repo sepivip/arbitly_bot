@@ -56,13 +56,14 @@ const fetchSwapInstructions = async (data1: JupiterQuoteResponse, data2: Jupiter
         'Content-Type': 'application/json',
     };
 
+    // Use api.jup.ag instead of quote-api.jup.ag (DNS resolution issue)
     const [res1, res2] = await Promise.all([
-        request('https://quote-api.jup.ag/v6/swap-instructions', {
+        request('https://api.jup.ag/v6/swap-instructions', {
             method: 'POST',
             headers,
             body: body1,
         }),
-        request('https://quote-api.jup.ag/v6/swap-instructions', {
+        request('https://api.jup.ag/v6/swap-instructions', {
             method: 'POST',
             headers,
             body: body2,
