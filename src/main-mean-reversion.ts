@@ -183,15 +183,17 @@ async function main() {
       const timestamp = new Date().toISOString();
       const actualSpread = Math.abs(actualRatio - 1);
       const tokenGainPercent = ((swapOutAmount - swapInAmount) / swapInAmount) * 100;
-      console.log(`[${timestamp}] Iteration #${iteration}`);
-      console.log(`  Current holding: ${holding} (${currentBalance.toFixed(8)} BTC)`);
-      console.log(`  Quote for MAX balance: ${swapInAmount.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
-      console.log(`  Token gain: ${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}%`);
-      console.log(`  Ratio (from actual quote): ${actualRatio.toFixed(6)} (WBTC/cbBTC)`);
-      console.log(`  Ratio (standardized 1 BTC): ${standardizedRatio.toFixed(6)} (for reference)`);
-      console.log(`  Spread: ${(actualSpread * 100).toFixed(4)}%`);
-      console.log(`  Balances: cbBTC: ${cbBalance.toFixed(8)}, WBTC: ${wbBalance.toFixed(8)}`);
-      console.log(`  Action: ${action.type}`);
+      const spreadPercent = actualSpread * 100;
+      const isCheaper = actualRatio > 1 ? "cbBTC" : "WBTC";
+      const spreadEmoji = spreadPercent >= config.upperThreshold * 100 ? "💰" : spreadPercent <= config.neutralBand * 100 ? "⚖️" : "📊";
+      const gainEmoji = tokenGainPercent > 0 ? "📈" : tokenGainPercent < 0 ? "📉" : "➡️";
+      
+      console.log(`\n[${timestamp}] 🔄 Iteration #${iteration}`);
+      console.log(`  💼 Holding: ${holding === "CBBTC" ? "🟡 cbBTC" : "🟠 WBTC"} (${currentBalance.toFixed(8)} BTC)`);
+      console.log(`  ${spreadEmoji} Spread: ${spreadPercent >= 0 ? '+' : ''}${spreadPercent.toFixed(4)}% | ${isCheaper === "cbBTC" ? "🟡 cbBTC cheaper" : "🟠 WBTC cheaper"}`);
+      console.log(`  ${gainEmoji} Quote: ${swapInAmount.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"} (${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}%)`);
+      console.log(`  📊 Ratio: ${actualRatio.toFixed(6)} WBTC/cbBTC | 💵 Balances: 🟡 ${cbBalance.toFixed(8)} | 🟠 ${wbBalance.toFixed(8)}`);
+      console.log(`  ${action.type === "SWAP_TO_CBBTC" ? "🔄" : action.type === "SWAP_TO_WBTC" ? "🔄" : "⏸️"} Action: ${action.type}`);
 
       // Kill-switch: Check for extreme spreads (possible depeg)
       if (actualSpread > config.extremeSpreadThreshold) {
@@ -202,7 +204,7 @@ async function main() {
       }
 
       if (action.type === "HOLD") {
-        console.log(`  ⏸️  Holding position\n`);
+        console.log(`  ⏸️  Holding position (already optimal)\n`);
         await sleep(config.pollIntervalMs);
         continue;
       }
@@ -220,14 +222,11 @@ async function main() {
       const amountRaw = quoteAmountRaw;
 
       if (DRY_RUN) {
-        console.log(`  [DRY RUN] Would swap 100%: ${amountToTrade.toFixed(8)} ${holding} → ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
-        console.log(`  [DRY RUN] Expected output: ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
-        console.log(`  [DRY RUN] Amount (raw): ${amountRaw.toString()}`);
-        console.log(`  [DRY RUN] Slippage: ${config.slippageBps / 100}% (${config.slippageBps} BPS)`);
-        console.log(`  [DRY RUN] After swap, will reverse direction and quote for MAX balance of new token\n`);
+        console.log(`  🔒 [DRY RUN] Would swap: ${amountToTrade.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+        console.log(`  🔒 [DRY RUN] Gain: ${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}% | Slippage: ${config.slippageBps / 100}%\n`);
       } else {
-        console.log(`  🔄 Executing swap (100%): ${amountToTrade.toFixed(8)} ${holding} → ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
-        console.log(`  Expected output: ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+        console.log(`  🔄 Executing swap: ${amountToTrade.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+        console.log(`  💰 Expected gain: ${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}%`);
 
         try {
           // Pass the quote we already fetched (from Lite API)
@@ -239,9 +238,8 @@ async function main() {
             quote: swapQuote, // Use the quote we already have
           });
 
-          console.log(`  ✅ Swap executed! Signature: ${signature}`);
-          console.log(`  📊 View on Solscan: https://solscan.io/tx/${signature}`);
-          console.log(`  💰 Transaction cost optimized: shared accounts, auto priority fee, dynamic compute units`);
+          console.log(`  ✅ Swap executed!`);
+          console.log(`  🔗 https://solscan.io/tx/${signature}`);
 
           // Wait a bit for transaction to settle
           await sleep(2000);
@@ -253,11 +251,8 @@ async function main() {
           wbBalance = refreshed.wbBalance;
           totalBtc = refreshed.totalBtc;
 
-          console.log(`  📈 Updated balances:`);
-          console.log(`     cbBTC: ${cbBalance.toFixed(8)} BTC`);
-          console.log(`     WBTC: ${wbBalance.toFixed(8)} BTC`);
-          console.log(`     Total: ${totalBtc.toFixed(8)} BTC`);
-          console.log(`     Holding: ${holding}\n`);
+          console.log(`  📈 Updated: 🟡 ${cbBalance.toFixed(8)} cbBTC | 🟠 ${wbBalance.toFixed(8)} WBTC | Total: ${totalBtc.toFixed(8)} BTC`);
+          console.log(`  💼 New holding: ${holding === "CBBTC" ? "🟡 cbBTC" : "🟠 WBTC"}\n`);
           
           consecutiveErrors = 0; // Reset error counter on successful swap
         } catch (swapError: any) {
