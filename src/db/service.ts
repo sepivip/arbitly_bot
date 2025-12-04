@@ -153,7 +153,7 @@ export async function updateBotState(state: BotStateData): Promise<void> {
  */
 export async function getBotState(): Promise<BotStateData | null> {
   try {
-    // Use findFirst equivalent - select all and take first
+    // Try Drizzle query first
     const results = await db
       .select()
       .from(schema.botState)
@@ -179,8 +179,9 @@ export async function getBotState(): Promise<BotStateData | null> {
       consecutiveErrors: parseFloat(state.consecutiveErrors),
     };
   } catch (error: any) {
-    console.error('Error getting bot state:', error);
-    // Return null on error to allow API to return default state
+    console.error('Error getting bot state:', error.message || error);
+    // If Drizzle query fails, return null to allow API to return default state
+    // This prevents the API from crashing when the table is empty or there's a query issue
     return null;
   }
 }
