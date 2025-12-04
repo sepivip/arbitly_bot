@@ -7,12 +7,20 @@ if (typeof (globalThis as any).Netlify === 'undefined') {
   config();
 }
 
-const privateKey = requireEnv('PRIVATE_KEY');
-const mainnetPRC = requireEnv('MAINNET_RPC');
-const upperAmountWithDecimal = parseInt(getEnv('UPPER_AMOUNT_WITH_DECIMAL') || "0");
-
-export {
-    privateKey,
-    mainnetPRC,
-    upperAmountWithDecimal
+// Lazy getters to avoid errors at module load time
+function getPrivateKey() {
+  return requireEnv('PRIVATE_KEY');
 }
+
+function getMainnetRPC() {
+  return requireEnv('MAINNET_RPC');
+}
+
+function getUpperAmountWithDecimal() {
+  return parseInt(getEnv('UPPER_AMOUNT_WITH_DECIMAL') || "0");
+}
+
+// Export getters (will be called when actually needed)
+export const privateKey = getPrivateKey();
+export const mainnetPRC = getMainnetRPC();
+export const upperAmountWithDecimal = getUpperAmountWithDecimal();
