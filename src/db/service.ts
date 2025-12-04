@@ -50,23 +50,26 @@ export async function storeTrade(trade: TradeData): Promise<void> {
 
 /**
  * Get recent trades (last N)
+ * Uses raw SQL for reliability
  */
 export async function getRecentTrades(limit: number = 50) {
-  const results = await db
-    .select()
-    .from(schema.trades)
-    .orderBy(desc(schema.trades.timestamp))
-    .limit(limit);
-
-  return results.map(trade => ({
-    timestamp: trade.timestamp.toISOString(),
-    type: trade.type,
-    from: trade.from,
-    to: trade.to,
-    amount: parseFloat(trade.amount),
-    gain: parseFloat(trade.gain),
-    signature: trade.signature || undefined,
-  }));
+  try {
+    const { sql } = await import('./client');
+    const rows = await sql('SELECT * FROM trades ORDER BY timestamp DESC LIMIT $1;', [limit]);
+    
+    return rows.map((trade: any) => ({
+      timestamp: new Date(trade.timestamp).toISOString(),
+      type: trade.type,
+      from: trade.from,
+      to: trade.to,
+      amount: parseFloat(trade.amount),
+      gain: parseFloat(trade.gain),
+      signature: trade.signature || undefined,
+    }));
+  } catch (error: any) {
+    console.error('Error getting recent trades:', error.message || error);
+    return [];
+  }
 }
 
 /**
@@ -81,19 +84,22 @@ export async function storeActivity(activity: ActivityData): Promise<void> {
 
 /**
  * Get recent activities (last N)
+ * Uses raw SQL for reliability
  */
 export async function getRecentActivities(limit: number = 100) {
-  const results = await db
-    .select()
-    .from(schema.activities)
-    .orderBy(desc(schema.activities.timestamp))
-    .limit(limit);
-
-  return results.map(activity => ({
-    timestamp: activity.timestamp.toISOString(),
-    message: activity.message,
-    type: activity.type as 'info' | 'success' | 'warning' | 'error',
-  }));
+  try {
+    const { sql } = await import('./client');
+    const rows = await sql('SELECT * FROM activities ORDER BY timestamp DESC LIMIT $1;', [limit]);
+    
+    return rows.map((activity: any) => ({
+      timestamp: new Date(activity.timestamp).toISOString(),
+      message: activity.message,
+      type: activity.type as 'info' | 'success' | 'warning' | 'error',
+    }));
+  } catch (error: any) {
+    console.error('Error getting recent activities:', error.message || error);
+    return [];
+  }
 }
 
 /**
@@ -150,38 +156,37 @@ export async function updateBotState(state: BotStateData): Promise<void> {
 
 /**
  * Get current bot state
+ * Uses raw SQL for reliability (following Neon Netlify Functions guide)
  */
 export async function getBotState(): Promise<BotStateData | null> {
   try {
-    // Try Drizzle query first
-    const results = await db
-      .select()
-      .from(schema.botState)
-      .limit(1);
+    // Use raw SQL query as recommended in Neon Netlify Functions guide
+    // https://neon.com/docs/guides/netlify-functions
+    const { sql } = await import('./client');
+    const rows = await sql('SELECT * FROM bot_state LIMIT 1;');
     
-    if (results.length === 0) {
+    if (!rows || rows.length === 0) {
       return null;
     }
 
-    const state = results[0];
+    const state = rows[0];
     return {
       status: state.status as 'running' | 'stopped' | 'error',
-      startTime: state.startTime,
+      startTime: new Date(state.start_time),
       iteration: parseFloat(state.iteration),
       holding: state.holding as 'CBBTC' | 'WBTC',
-      cbBalance: parseFloat(state.cbBalance),
-      wbBalance: parseFloat(state.wbBalance),
-      totalBtc: parseFloat(state.totalBtc),
-      initialBtc: parseFloat(state.initialBtc),
+      cbBalance: parseFloat(state.cb_balance),
+      wbBalance: parseFloat(state.wb_balance),
+      totalBtc: parseFloat(state.total_btc),
+      initialBtc: parseFloat(state.initial_btc),
       ratio: parseFloat(state.ratio),
       spread: parseFloat(state.spread),
       action: state.action,
-      consecutiveErrors: parseFloat(state.consecutiveErrors),
+      consecutiveErrors: parseFloat(state.consecutive_errors),
     };
   } catch (error: any) {
     console.error('Error getting bot state:', error.message || error);
-    // If Drizzle query fails, return null to allow API to return default state
-    // This prevents the API from crashing when the table is empty or there's a query issue
+    // Return null on error to allow API to return default state
     return null;
   }
 }
