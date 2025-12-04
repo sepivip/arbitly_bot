@@ -50,12 +50,12 @@ function getDb() {
   return _db;
 }
 
-// Export sql as a function that returns the sql client
-// This allows template tag usage: sql`SELECT * FROM table`
-export function sql(strings: TemplateStringsArray, ...values: any[]) {
+// Export sql as a template tag function
+// Usage: sql`SELECT * FROM table` or sql`SELECT * FROM table WHERE id = ${id}`
+export const sql = ((strings: TemplateStringsArray, ...values: any[]) => {
   const client = getSql();
   return client(strings, ...values);
-}
+}) as ReturnType<typeof neon>;
 
 // Also export the client directly for cases where it's needed
 export const db = new Proxy({} as ReturnType<typeof drizzle>, {
