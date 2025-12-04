@@ -61,27 +61,29 @@ const CONFIG_PATH = getConfigPath();
 /**
  * Loads and validates the mean reversion bot configuration
  */
+// Default config (used as fallback if file not found)
+const DEFAULT_CONFIG: MeanReversionBotConfig = {
+  upperThreshold: 0.0015,
+  lowerThreshold: 0.0015,
+  neutralBand: 0.001,
+  pollIntervalMs: 5000,
+  tradeFraction: 0.5,
+  minTradeBtc: 0.001,
+  slippageBps: 1,
+  extremeSpreadThreshold: 0.01,
+  maxConsecutiveErrors: 5,
+  errorBackoffMs: 60000,
+};
+
 export function loadMeanReversionConfig(): MeanReversionBotConfig {
   try {
     let configFile: string;
     try {
       configFile = readFileSync(CONFIG_PATH, "utf-8");
     } catch (fileError: any) {
-      // If file not found, try to use default config
+      // If file not found, use default config (common in Netlify functions)
       console.warn(`Config file not found at ${CONFIG_PATH}, using defaults`);
-      const defaultConfig: MeanReversionBotConfig = {
-        upperThreshold: 0.0015,
-        lowerThreshold: 0.0015,
-        neutralBand: 0.001,
-        pollIntervalMs: 5000,
-        tradeFraction: 0.5,
-        minTradeBtc: 0.001,
-        slippageBps: 1,
-        extremeSpreadThreshold: 0.01,
-        maxConsecutiveErrors: 5,
-        errorBackoffMs: 60000,
-      };
-      return defaultConfig;
+      return DEFAULT_CONFIG;
     }
     const config = JSON.parse(configFile) as Partial<MeanReversionBotConfig>;
 
