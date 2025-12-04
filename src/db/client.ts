@@ -31,14 +31,37 @@ function getDatabaseUrl(): string {
   return databaseUrl;
 }
 
-// Create Neon HTTP client (optimized for serverless)
-// Following Neon's Netlify Functions guide: https://neon.com/docs/guides/netlify-functions
-const databaseUrl = getDatabaseUrl();
-export const sql = neon(databaseUrl);
+// Lazy initialization to avoid errors at module load time
+let _sql: ReturnType<typeof neon> | null = null;
+let _db: ReturnType<typeof drizzle> | null = null;
 
-// Create Drizzle ORM instance for schema management (migrations, etc.)
-// Note: We use raw SQL for queries, Drizzle only for migrations
-export const db = drizzle(sql, { schema });
+function getSql() {
+  if (!_sql) {
+    const databaseUrl = getDatabaseUrl();
+    _sql = neon(databaseUrl);
+  }
+  return _sql;
+}
+
+function getDb() {
+  if (!_db) {
+    _db = drizzle(getSql(), { schema });
+  }
+  return _db;
+}
+
+// Export lazy getters
+export const sql = new Proxy({} as ReturnType<typeof neon>, {
+  get(target, prop) {
+    return getSql()[prop as keyof typeof _sql];
+  }
+});
+
+export const db = new Proxy({} as ReturnType<typeof drizzle>, {
+  get(target, prop) {
+    return getDb()[prop as keyof typeof _db];
+  }
+});
 
 // Export schema for use in other files
 export { schema };
