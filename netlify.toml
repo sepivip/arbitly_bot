@@ -4,10 +4,7 @@
 
 [functions]
   directory = "netlify/functions"
-  node_bundler = "esbuild"
-  
-[functions.bot-run]
-  external_node_modules = ["@coral-xyz/anchor", "@solana/web3.js", "@solana/spl-token", "@neondatabase/serverless", "drizzle-orm"]
+  node_bundler = "zisi"
 
 [[redirects]]
   from = "/*"
