@@ -3,11 +3,16 @@
  * Works in both Netlify Functions and local development
  */
 
+// Type guard to check if Netlify global exists
+function isNetlifyEnvironment(): boolean {
+  return typeof (globalThis as any).Netlify !== 'undefined';
+}
+
 // Get environment variable (works in both Netlify and local)
 export function getEnv(key: string): string | undefined {
   // In Netlify Functions, use Netlify.env
-  if (typeof Netlify !== 'undefined') {
-    return Netlify.env.get(key);
+  if (isNetlifyEnvironment()) {
+    return (globalThis as any).Netlify.env.get(key);
   }
   // In local development, use process.env
   return process.env[key];

@@ -13,11 +13,11 @@ function getDatabaseUrl(): string {
   let databaseUrl: string | undefined;
   
   // Check if we're in Netlify environment
-  if (typeof Netlify !== 'undefined' && Netlify?.env) {
+  if (typeof (globalThis as any).Netlify !== 'undefined' && (globalThis as any).Netlify?.env) {
     // Try NETLIFY_DATABASE_URL first (pooled, for queries), then unpooled, then DATABASE_URL
-    databaseUrl = Netlify.env.get('NETLIFY_DATABASE_URL') 
-      || Netlify.env.get('NETLIFY_DATABASE_URL_UNPOOLED')
-      || Netlify.env.get('DATABASE_URL');
+    databaseUrl = (globalThis as any).Netlify.env.get('NETLIFY_DATABASE_URL') 
+      || (globalThis as any).Netlify.env.get('NETLIFY_DATABASE_URL_UNPOOLED')
+      || (globalThis as any).Netlify.env.get('DATABASE_URL');
   } else {
     databaseUrl = process.env.DATABASE_URL 
       || process.env.NETLIFY_DATABASE_URL 

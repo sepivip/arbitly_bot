@@ -1,6 +1,5 @@
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
-import { fileURLToPath } from "url";
 import { MeanReversionConfig } from "../strategy/types";
 
 export interface MeanReversionBotConfig extends MeanReversionConfig {
@@ -15,14 +14,12 @@ export interface MeanReversionBotConfig extends MeanReversionConfig {
 
 // Get __dirname equivalent for ES modules
 function getDirname(): string {
+  // CommonJS environment (local development)
   if (typeof __dirname !== 'undefined') {
     return __dirname;
   }
-  // ES module environment
-  if (typeof import.meta !== 'undefined' && import.meta.url) {
-    return dirname(fileURLToPath(import.meta.url));
-  }
-  // Fallback to process.cwd()
+  // ES module environment (Netlify Functions) - handled separately
+  // Fallback to process.cwd() for local development
   return process.cwd();
 }
 

@@ -2,7 +2,8 @@ import { config } from "dotenv";
 import { getEnv, requireEnv } from "./netlify-env";
 
 // Only load dotenv in local development (not in Netlify)
-if (typeof Netlify === 'undefined') {
+// Check if we're in Netlify environment (Netlify global is only available in Netlify Functions)
+if (typeof (globalThis as any).Netlify === 'undefined') {
   config();
 }
 
