@@ -14,15 +14,25 @@ export interface MeanReversionBotConfig extends MeanReversionConfig {
 
 // Resolve config path - works with both ts-node and compiled JS
 function getConfigPath(): string {
-  // Try relative to current working directory first (for ts-node)
-  const cwdPath = join(process.cwd(), "config", "meanReversion.config.json");
-  try {
-    readFileSync(cwdPath, "utf-8");
-    return cwdPath;
-  } catch {
-    // Fallback to __dirname (for compiled JS)
-    return join(__dirname, "../../config/meanReversion.config.json");
+  // Try multiple possible paths
+  const possiblePaths = [
+    join(process.cwd(), "config", "meanReversion.config.json"),
+    join(process.cwd(), "..", "config", "meanReversion.config.json"),
+    join(__dirname, "../../config/meanReversion.config.json"),
+    join(__dirname, "../../../config/meanReversion.config.json"),
+  ];
+  
+  for (const path of possiblePaths) {
+    try {
+      readFileSync(path, "utf-8");
+      return path;
+    } catch {
+      // Try next path
+    }
   }
+  
+  // If none found, return the most likely one
+  return join(process.cwd(), "config", "meanReversion.config.json");
 }
 
 const CONFIG_PATH = getConfigPath();

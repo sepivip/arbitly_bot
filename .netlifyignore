@@ -1,0 +1,15 @@
+# Ignore files that don't need to be deployed
+node_modules/
+.git/
+.env
+.env.local
+*.log
+logs/
+dist/
+build/
+.pm2/
+.netlify/
+drizzle/
+src/ui/
+*.tsbuildinfo
+
