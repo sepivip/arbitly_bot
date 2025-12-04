@@ -2,8 +2,7 @@
  * Database service layer for storing and retrieving bot data
  */
 
-import { db, schema } from './client';
-import { eq, desc } from 'drizzle-orm';
+// Using raw SQL queries instead of Drizzle ORM for better compatibility with Neon Netlify Functions
 
 export interface TradeData {
   pair: string; // 'BTC' or 'TSLA'
@@ -40,15 +39,16 @@ export interface BotStateData {
  * Store a trade in the database
  */
 export async function storeTrade(trade: TradeData): Promise<void> {
-  await db.insert(schema.trades).values({
-    pair: trade.pair,
-    type: trade.type,
-    from: trade.from,
-    to: trade.to,
-    amount: trade.amount.toString(),
-    gain: trade.gain.toString(),
-    signature: trade.signature || null,
-  });
+  try {
+    const { sql } = await import('./client');
+    await sql`
+      INSERT INTO trades (pair, type, "from", "to", amount, gain, signature)
+      VALUES (${trade.pair}, ${trade.type}, ${trade.from}, ${trade.to}, ${trade.amount.toString()}, ${trade.gain.toString()}, ${trade.signature || null})
+    `;
+  } catch (error: any) {
+    console.error('Error storing trade:', error);
+    throw error;
+  }
 }
 
 /**
@@ -86,10 +86,16 @@ export async function getRecentTrades(limit: number = 50, pair?: string) {
  * Store an activity log entry
  */
 export async function storeActivity(activity: ActivityData): Promise<void> {
-  await db.insert(schema.activities).values({
-    message: activity.message,
-    type: activity.type,
-  });
+  try {
+    const { sql } = await import('./client');
+    await sql`
+      INSERT INTO activities (message, type)
+      VALUES (${activity.message}, ${activity.type})
+    `;
+  } catch (error: any) {
+    console.error('Error storing activity:', error);
+    throw error;
+  }
 }
 
 /**
