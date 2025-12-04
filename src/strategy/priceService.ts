@@ -27,13 +27,19 @@ export async function getDirectQuote(
   // Use Lite API only (no Jupiter platform fees, no DEX fees)
   // Automatically finds the best route (direct or multi-hop)
   const quoteUrl = `${SWAP_QUOTE_LITE_BASE_URL}?inputMint=${inputMint.toBase58()}&outputMint=${outputMint.toBase58()}&amount=${amountStr}&slippageBps=${SLIPPAGE_BPS}`;
+  console.log(`[Jupiter API] Requesting quote from: ${quoteUrl}`);
+  const startTime = Date.now();
   const res = await fetch(quoteUrl);
+  const fetchTime = Date.now() - startTime;
   
   if (!res.ok) {
     const errorText = await res.text();
+    console.error(`[Jupiter API] Request failed: ${res.status} - ${errorText}`);
     throw new Error(`Jupiter Lite API quote failed: ${res.status} - ${errorText}`);
   }
   
-  return (await res.json()) as JupiterQuoteResponse;
+  const quote = (await res.json()) as JupiterQuoteResponse;
+  console.log(`[Jupiter API] Quote received in ${fetchTime}ms - In: ${quote.inAmount}, Out: ${quote.outAmount}`);
+  return quote;
 }
 

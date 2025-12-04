@@ -83,11 +83,13 @@ export async function runBotIteration(): Promise<void> {
   let consecutiveErrors = state ? state.consecutiveErrors : 0;
 
   // Get current balances
+  console.log(`[Iteration ${iteration}] Checking balances...`);
   const refreshed = await refreshBalancesAndHolding();
   let holding: Holding = refreshed.holding;
   let cbBalance = refreshed.cbBalance;
   let wbBalance = refreshed.wbBalance;
   let totalBtc = refreshed.totalBtc;
+  console.log(`[Iteration ${iteration}] Balances - cbBTC: ${cbBalance.toFixed(8)}, WBTC: ${wbBalance.toFixed(8)}, Total: ${totalBtc.toFixed(8)} BTC`);
 
   // Initialize if first run
   if (!state) {
@@ -122,11 +124,16 @@ export async function runBotIteration(): Promise<void> {
       holding === "CBBTC" ? TOKENS.CBBTC.decimals : TOKENS.WBTC.decimals
     );
 
+    console.log(`[Iteration ${iteration}] Calling Jupiter API for quote: ${holding} → ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+    console.log(`[Iteration ${iteration}] Quote amount: ${currentBalance.toFixed(8)} ${holding} (${quoteAmountRaw.toString()} raw units)`);
     const swapQuote = await getDirectQuote(fromMint, toMint, quoteAmountRaw);
+    console.log(`[Iteration ${iteration}] Jupiter API response received`);
 
     // Calculate ratio and spread
     const swapInAmount = Number(swapQuote.inAmount) / 10 ** (holding === "CBBTC" ? TOKENS.CBBTC.decimals : TOKENS.WBTC.decimals);
     const swapOutAmount = Number(swapQuote.outAmount) / 10 ** (holding === "CBBTC" ? TOKENS.WBTC.decimals : TOKENS.CBBTC.decimals);
+
+    console.log(`[Iteration ${iteration}] Quote result: ${swapInAmount.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
 
     let actualRatio: number;
     if (holding === "CBBTC") {
@@ -136,7 +143,11 @@ export async function runBotIteration(): Promise<void> {
     }
 
     const actualSpread = Math.abs(actualRatio - 1);
+    console.log(`[Iteration ${iteration}] Calculated ratio: ${actualRatio.toFixed(6)} (WBTC/cbBTC)`);
+    console.log(`[Iteration ${iteration}] Spread: ${(actualSpread * 100).toFixed(4)}%`);
+    
     const action = decideAction(actualRatio, holding, config);
+    console.log(`[Iteration ${iteration}] Decision: ${action.type}${action.type === "SWAP" ? ` (threshold: ${(config.swapThreshold * 100).toFixed(4)}%)` : ""}`);
 
     // Update state in database
     await dbService.updateBotState({
@@ -164,6 +175,7 @@ export async function runBotIteration(): Promise<void> {
     }
 
     if (action.type === "HOLD") {
+      console.log(`[Iteration ${iteration}] Holding - spread ${(actualSpread * 100).toFixed(4)}% below swap threshold ${(config.swapThreshold * 100).toFixed(4)}%`);
       return;
     }
 
@@ -179,6 +191,8 @@ export async function runBotIteration(): Promise<void> {
     // Execute swap
     if (DRY_RUN) {
       const gainBtc = swapOutAmount - swapInAmount;
+      console.log(`[Iteration ${iteration}] [DRY RUN] Would execute swap: ${amountToTrade.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
+      console.log(`[Iteration ${iteration}] [DRY RUN] Estimated gain: ${gainBtc >= 0 ? '+' : ''}${gainBtc.toFixed(8)} BTC`);
       await dbService.storeTrade({
         type: "DRY_RUN_SWAP",
         from: holding,
@@ -192,6 +206,7 @@ export async function runBotIteration(): Promise<void> {
       });
     } else {
       try {
+        console.log(`[Iteration ${iteration}] Executing LIVE swap: ${amountToTrade.toFixed(8)} ${holding} → ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
         const signature = await executeSwap({
           inputMint: fromMint,
           outputMint: toMint,
@@ -199,6 +214,7 @@ export async function runBotIteration(): Promise<void> {
           slippageBps: config.slippageBps,
           quote: swapQuote,
         });
+        console.log(`[Iteration ${iteration}] Swap transaction sent: ${signature}`);
 
         // Refresh balances after swap
         const refreshed = await refreshBalancesAndHolding();
