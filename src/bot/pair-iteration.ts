@@ -162,7 +162,8 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     }
 
     if (action.type === "HOLD") {
-      console.log(`[${pair}][Iteration ${iteration}] Holding - spread ${(actualSpread * 100).toFixed(4)}% below swap threshold ${(config.swapThreshold * 100).toFixed(4)}%`);
+      const threshold = holdingToken1 ? config.upperThreshold : config.lowerThreshold;
+      console.log(`[${pair}][Iteration ${iteration}] Holding - spread ${(actualSpread * 100).toFixed(4)}% below swap threshold ${(threshold * 100).toFixed(4)}%`);
       return;
     }
 
