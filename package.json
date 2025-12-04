@@ -37,6 +37,7 @@
     "@coral-xyz/anchor": "^0.30.1",
     "@neondatabase/serverless": "^1.0.2",
     "@netlify/functions": "^2.4.1",
+    "@netlify/neon": "^0.1.0",
     "@project-serum/borsh": "^0.2.5",
     "@solana/spl-token": "^0.4.13",
     "@solana/web3.js": "^1.98.0",

@@ -1,5 +1,6 @@
 /**
  * Neon DB client setup
+ * Supports both Netlify DB and standalone Neon databases
  * Uses connection pooling for serverless environments
  */
 
@@ -13,7 +14,7 @@ function getDatabaseUrl(): string {
   
   // Check if we're in Netlify environment
   if (typeof Netlify !== 'undefined' && Netlify?.env) {
-    // Try NETLIFY_DATABASE_URL first (Netlify convention), then DATABASE_URL
+    // Try NETLIFY_DATABASE_URL first (Netlify DB convention), then DATABASE_URL
     databaseUrl = Netlify.env.get('NETLIFY_DATABASE_URL') || Netlify.env.get('DATABASE_URL');
   } else {
     databaseUrl = process.env.DATABASE_URL || process.env.NETLIFY_DATABASE_URL;
@@ -27,10 +28,18 @@ function getDatabaseUrl(): string {
 }
 
 // Create Neon HTTP client (optimized for serverless)
-const sql = neon(getDatabaseUrl());
+// Use pooled connection for better performance in serverless
+const databaseUrl = getDatabaseUrl();
+const sql = neon(databaseUrl, {
+  fetchConnectionCache: true, // Enable connection caching for better performance
+});
 
-// Create Drizzle ORM instance
-export const db = drizzle(sql, { schema });
+// Create Drizzle ORM instance with proper configuration
+export const db = drizzle(sql, { 
+  schema,
+  // Ensure proper query formatting for Neon HTTP
+  logger: false, // Disable logging in production
+});
 
 // Export schema for use in other files
 export { schema };

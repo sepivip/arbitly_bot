@@ -100,9 +100,10 @@ export async function getRecentActivities(limit: number = 100) {
  * Update or create bot state
  */
 export async function updateBotState(state: BotStateData): Promise<void> {
-  const existing = await db.select().from(schema.botState).limit(1);
-  
-  if (existing.length > 0) {
+  try {
+    const existing = await db.select().from(schema.botState).limit(1);
+    
+    if (existing.length > 0) {
     // Update existing state
     await db
       .update(schema.botState)
@@ -140,6 +141,10 @@ export async function updateBotState(state: BotStateData): Promise<void> {
       consecutiveErrors: state.consecutiveErrors.toString(),
       lastUpdate: new Date(),
     });
+    }
+  } catch (error: any) {
+    console.error('Error updating bot state:', error);
+    throw error; // Re-throw to let caller handle
   }
 }
 
@@ -147,26 +152,36 @@ export async function updateBotState(state: BotStateData): Promise<void> {
  * Get current bot state
  */
 export async function getBotState(): Promise<BotStateData | null> {
-  const results = await db.select().from(schema.botState).limit(1);
-  
-  if (results.length === 0) {
+  try {
+    // Use findFirst equivalent - select all and take first
+    const results = await db
+      .select()
+      .from(schema.botState)
+      .limit(1);
+    
+    if (results.length === 0) {
+      return null;
+    }
+
+    const state = results[0];
+    return {
+      status: state.status as 'running' | 'stopped' | 'error',
+      startTime: state.startTime,
+      iteration: parseFloat(state.iteration),
+      holding: state.holding as 'CBBTC' | 'WBTC',
+      cbBalance: parseFloat(state.cbBalance),
+      wbBalance: parseFloat(state.wbBalance),
+      totalBtc: parseFloat(state.totalBtc),
+      initialBtc: parseFloat(state.initialBtc),
+      ratio: parseFloat(state.ratio),
+      spread: parseFloat(state.spread),
+      action: state.action,
+      consecutiveErrors: parseFloat(state.consecutiveErrors),
+    };
+  } catch (error: any) {
+    console.error('Error getting bot state:', error);
+    // Return null on error to allow API to return default state
     return null;
   }
-
-  const state = results[0];
-  return {
-    status: state.status as 'running' | 'stopped' | 'error',
-    startTime: state.startTime,
-    iteration: parseFloat(state.iteration),
-    holding: state.holding as 'CBBTC' | 'WBTC',
-    cbBalance: parseFloat(state.cbBalance),
-    wbBalance: parseFloat(state.wbBalance),
-    totalBtc: parseFloat(state.totalBtc),
-    initialBtc: parseFloat(state.initialBtc),
-    ratio: parseFloat(state.ratio),
-    spread: parseFloat(state.spread),
-    action: state.action,
-    consecutiveErrors: parseFloat(state.consecutiveErrors),
-  };
 }
 
