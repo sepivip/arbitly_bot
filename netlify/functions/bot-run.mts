@@ -53,6 +53,5 @@ export default async (req: Request) => {
 
 export const config: Config = {
   schedule: '*/1 * * * *', // Every minute as backup (Netlify minimum)
-  path: '/api/bot-run', // Accessible as API endpoint
 };
 
