@@ -445,8 +445,25 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
         console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store trade record: ${tradeError.message || tradeError}`);
       }
     } else {
+      const targetToken = currentToken === token1Symbol ? token2Symbol : token1Symbol;
+      const estimatedGain = swapOutAmount - swapInAmount;
+      
+      // Log swap decision BEFORE executing
+      console.log(`[${pair}][Iteration ${iteration}] ⚡ [LIVE] Executing swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${targetToken}`);
+      console.log(`[${pair}][Iteration ${iteration}] ⚡ [LIVE] Estimated gain: ${estimatedGain >= 0 ? '+' : ''}${estimatedGain.toFixed(8)}`);
+      
+      // Store activity log BEFORE executing swap
       try {
-        console.log(`[${pair}][Iteration ${iteration}] Executing LIVE swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
+        await dbService.storeActivity({
+          message: `[${pair}] ⚡ [LIVE] SWAP Decision: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${targetToken} | Spread: ${(actualSpread * 100).toFixed(4)}% | Estimated Gain: ${estimatedGain >= 0 ? '+' : ''}${estimatedGain.toFixed(8)}`,
+          type: "info",
+        });
+        console.log(`[${pair}][Iteration ${iteration}] ✅ Activity log stored for LIVE swap decision`);
+      } catch (activityError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store activity log: ${activityError.message || activityError}`);
+      }
+      
+      try {
         const { executeSwap } = await import("../execution/executeSwap");
         const signature = await executeSwap({
           inputMint: fromMint,
@@ -455,7 +472,7 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
           slippageBps: config.slippageBps,
           quote: swapQuote,
         });
-        console.log(`[${pair}][Iteration ${iteration}] Swap transaction sent: ${signature}`);
+        console.log(`[${pair}][Iteration ${iteration}] ✅ Swap transaction sent: ${signature}`);
 
         // Refresh balances after swap
         const [newToken1Balance, newToken2Balance] = await Promise.all([
@@ -465,32 +482,59 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
         const newTotalBalance = newToken1Balance + newToken2Balance;
         const actualGain = newTotalBalance - totalBalance;
 
-        await dbService.storeTrade({
-          pair,
-          type: "SWAP",
-          from: currentToken,
-          to: currentToken === token1Symbol ? token2Symbol : token1Symbol,
-          amount: amountToTrade,
-          gain: actualGain,
-          signature,
-        });
+        // Store trade record
+        try {
+          await dbService.storeTrade({
+            pair,
+            type: "SWAP",
+            from: currentToken,
+            to: targetToken,
+            amount: amountToTrade,
+            gain: actualGain,
+            signature,
+          });
+          console.log(`[${pair}][Iteration ${iteration}] ✅ Trade record stored for LIVE swap`);
+        } catch (tradeError: any) {
+          console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store trade record: ${tradeError.message || tradeError}`);
+        }
 
-        await dbService.storeActivity({
-          message: `[${pair}] Swap executed: ${amountToTrade.toFixed(8)} → ${newTotalBalance.toFixed(8)} (+${actualGain.toFixed(8)}) | TX: ${signature}`,
-          type: "success",
-        });
+        // Store success activity log AFTER swap
+        try {
+          await dbService.storeActivity({
+            message: `[${pair}] ✅ [LIVE] Swap EXECUTED: ${amountToTrade.toFixed(8)} ${currentToken} → ${newTotalBalance.toFixed(8)} total balance | Actual Gain: ${actualGain >= 0 ? '+' : ''}${actualGain.toFixed(8)} | TX: ${signature}`,
+            type: "success",
+          });
+          console.log(`[${pair}][Iteration ${iteration}] ✅ Activity log stored for LIVE swap execution`);
+        } catch (activityError: any) {
+          console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store success activity log: ${activityError.message || activityError}`);
+        }
       } catch (swapError: any) {
         consecutiveErrors++;
-        await dbService.storeActivity({
-          message: `[${pair}] Swap failed: ${swapError.message || swapError}`,
-          type: "error",
-        });
-
-        if (consecutiveErrors >= config.maxConsecutiveErrors) {
+        const errorMsg = swapError.message || swapError.toString();
+        console.error(`[${pair}][Iteration ${iteration}] ❌ Swap execution failed: ${errorMsg}`);
+        
+        // Store error activity log
+        try {
           await dbService.storeActivity({
-            message: `[${pair}] Kill-switch: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`,
-            type: "warning",
+            message: `[${pair}] ❌ [LIVE] Swap FAILED: ${amountToTrade.toFixed(8)} ${currentToken} → ${targetToken} | Error: ${errorMsg}`,
+            type: "error",
           });
+          console.log(`[${pair}][Iteration ${iteration}] ✅ Error activity log stored`);
+        } catch (activityError: any) {
+          console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store error activity log: ${activityError.message || activityError}`);
+        }
+
+        // Check kill-switch
+        if (consecutiveErrors >= config.maxConsecutiveErrors) {
+          try {
+            await dbService.storeActivity({
+              message: `[${pair}] ⚠️ Kill-switch: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`,
+              type: "warning",
+            });
+            console.log(`[${pair}][Iteration ${iteration}] ⚠️ Kill-switch triggered`);
+          } catch (killSwitchError: any) {
+            console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store kill-switch activity log: ${killSwitchError.message || killSwitchError}`);
+          }
         }
       }
     }
