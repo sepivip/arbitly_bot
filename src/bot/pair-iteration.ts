@@ -16,6 +16,7 @@ const config = loadMeanReversionConfig();
 
 /**
  * Get token balance in human-readable units
+ * Handles both standard SPL Token and Token-2022 accounts
  */
 async function getTokenBalance(mint: PublicKey, decimals: number, tokenSymbol?: string): Promise<number> {
   const connection = await getConnection();
@@ -25,12 +26,60 @@ async function getTokenBalance(mint: PublicKey, decimals: number, tokenSymbol?: 
     if (tokenSymbol) {
       console.log(`[Balance Check] ${tokenSymbol} - ATA: ${ata.toBase58()}, Mint: ${mint.toBase58()}`);
     }
-    const accountInfo = await getAccount(connection, ata);
-    const balance = Number(accountInfo.amount) / 10 ** decimals;
-    if (tokenSymbol) {
-      console.log(`[Balance Check] ${tokenSymbol} - Balance: ${balance.toFixed(8)} (raw: ${accountInfo.amount.toString()})`);
+    
+    // Try standard SPL Token account first
+    try {
+      const accountInfo = await getAccount(connection, ata);
+      const balance = Number(accountInfo.amount) / 10 ** decimals;
+      if (tokenSymbol) {
+        console.log(`[Balance Check] ${tokenSymbol} - Balance: ${balance.toFixed(8)} (raw: ${accountInfo.amount.toString()})`);
+      }
+      return balance;
+    } catch (standardError: any) {
+      // If standard fails, try Token-2022 (manual parsing)
+      const errorMsg = standardError.message || standardError.toString();
+      if (
+        errorMsg.includes("TokenInvalidAccountOwnerError") ||
+        errorMsg.includes("InvalidAccountData")
+      ) {
+        // Try to parse as Token-2022 account
+        try {
+          const accountInfo = await connection.getAccountInfo(ata);
+          if (accountInfo && accountInfo.data) {
+            const data = accountInfo.data;
+            // Token-2022 structure: mint (32 bytes) + owner (32 bytes) + amount (8 bytes)
+            const amountBytes = data.slice(64, 72);
+            let amount = BigInt(0);
+            for (let i = 0; i < 8; i++) {
+              amount |= BigInt(data[64 + i]) << BigInt(i * 8);
+            }
+            const balance = Number(amount) / 10 ** decimals;
+            if (tokenSymbol) {
+              console.log(`[Balance Check] ${tokenSymbol} - Balance (Token-2022): ${balance.toFixed(8)} (raw: ${amount.toString()})`);
+            }
+            return balance;
+          }
+        } catch (token2022Error: any) {
+          // Fall through to standard error handling
+        }
+      }
+      
+      // Standard error handling
+      if (tokenSymbol) {
+        console.log(`[Balance Check] ${tokenSymbol} - Error: ${errorMsg}`);
+      }
+      if (
+        errorMsg.includes("could not find account") ||
+        errorMsg.includes("TokenAccountNotFoundError") ||
+        errorMsg.includes("Invalid param: could not find account")
+      ) {
+        if (tokenSymbol) {
+          console.log(`[Balance Check] ${tokenSymbol} - Account not found, returning 0`);
+        }
+        return 0;
+      }
+      throw standardError;
     }
-    return balance;
   } catch (error: any) {
     const errorMsg = error.message || error.toString();
     if (tokenSymbol) {

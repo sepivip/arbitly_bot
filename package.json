@@ -25,6 +25,7 @@
     "check-tsla-balance": "ts-node ./src/tools/checkTslaBalance.ts",
     "show-wallet": "ts-node ./src/tools/showWallet.ts",
     "check-balance-by-mint": "ts-node ./src/tools/checkBalanceByMint.ts",
+    "check-specific-ata": "ts-node ./src/tools/checkSpecificATA.ts",
     "build": "echo 'Build complete - static files in public/'",
     "db:setup": "ts-node ./scripts/setup-neon-db.ts",
     "db:generate": "drizzle-kit generate",
