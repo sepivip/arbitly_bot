@@ -124,9 +124,10 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     console.log(`[${pair}][Iteration ${iteration}] Calculated ratio: ${actualRatio.toFixed(6)} (${token2Symbol}/${token1Symbol})`);
     console.log(`[${pair}][Iteration ${iteration}] Spread: ${(actualSpread * 100).toFixed(4)}%`);
     
-    // Use a simple holding type for decideAction (it only checks ratio thresholds)
-    const action = decideAction(actualRatio, currentToken === token1Symbol ? "CBBTC" : "WBTC", config);
-    console.log(`[${pair}][Iteration ${iteration}] Decision: ${action.type}${action.type === "SWAP" ? ` (threshold: ${(config.swapThreshold * 100).toFixed(4)}%)` : ""}`);
+    // Determine if holding token1 (true) or token2 (false)
+    const holdingToken1 = currentToken === token1Symbol;
+    const action = decideAction(actualRatio, holdingToken1, config);
+    console.log(`[${pair}][Iteration ${iteration}] Decision: ${action.type}${action.type === "SWAP" ? ` (threshold: ${(config.upperThreshold * 100).toFixed(4)}%)` : ""}`);
 
     // Log quote information to activity log
     await dbService.storeActivity({

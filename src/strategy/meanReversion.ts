@@ -1,24 +1,24 @@
-import { Holding, Action, MeanReversionConfig } from "./types";
+import { Action, MeanReversionConfig } from "./types";
 
 /**
- * Decides action based on direct quote ratio
+ * Decides action based on direct quote ratio (pair-agnostic)
  * 
- * Goal: Accumulate MORE BTC TOKENS by swapping to the cheaper wrapper
+ * Goal: Accumulate MORE tokens by swapping to the cheaper token in the pair
  * 
- * @param ratio - Ratio from direct quote (cbBTC -> WBTC): outAmount/inAmount
- *                If ratio > 1: cbBTC is cheaper (you get MORE WBTC tokens per cbBTC)
- *                If ratio < 1: cbBTC is more expensive (you get LESS WBTC tokens per cbBTC)
- * @param holding - Current holding
+ * @param ratio - Ratio from direct quote (token1 -> token2): outAmount/inAmount
+ *                If ratio > 1: token1 is cheaper (you get MORE token2 tokens per token1)
+ *                If ratio < 1: token1 is more expensive (you get LESS token2 tokens per token1)
+ * @param holdingToken1 - Whether currently holding token1 (true) or token2 (false)
  * @param cfg - Configuration thresholds
  * 
  * Strategy:
- * - When cbBTC is cheaper (ratio > 1): Swap cbBTC -> WBTC to get MORE WBTC tokens
- * - When cbBTC is expensive (ratio < 1): Swap WBTC -> cbBTC to get MORE cbBTC tokens
+ * - When token1 is cheaper (ratio > 1): Swap token1 -> token2 to get MORE token2 tokens
+ * - When token1 is expensive (ratio < 1): Swap token2 -> token1 to get MORE token1 tokens
  * - Goal is token accumulation, not dollar value
  */
 export function decideAction(
   ratio: number,
-  holding: Holding,
+  holdingToken1: boolean,
   cfg: MeanReversionConfig
 ): Action {
   // Neutral zone - spread too small to be profitable
@@ -26,18 +26,18 @@ export function decideAction(
     return { type: "HOLD" };
   }
 
-  // Rule: Only swap if we can get MORE than threshold (0.15%) more tokens
+  // Rule: Only swap if we can get MORE than threshold (0.25%) more tokens
   
-  // cbBTC is cheaper (ratio > 1): Swap cbBTC -> WBTC to get MORE WBTC tokens
-  // Example: ratio = 1.0015 means 1 cbBTC -> 1.0015 WBTC (gain +0.15% more tokens)
-  if (ratio >= 1 + cfg.upperThreshold && holding === "CBBTC") {
-    return { type: "SWAP_TO_WBTC" };
+  // token1 is cheaper (ratio > 1): Swap token1 -> token2 to get MORE token2 tokens
+  // Example: ratio = 1.0025 means 1 token1 -> 1.0025 token2 (gain +0.25% more tokens)
+  if (ratio >= 1 + cfg.upperThreshold && holdingToken1) {
+    return { type: "SWAP" };
   }
 
-  // cbBTC is expensive (ratio < 1): Swap WBTC -> cbBTC to get MORE cbBTC tokens
-  // Example: ratio = 0.9985 means 1 cbBTC -> 0.9985 WBTC, so 1 WBTC -> ~1.0015 cbBTC (gain +0.15% more tokens)
-  if (ratio <= 1 - cfg.lowerThreshold && holding === "WBTC") {
-    return { type: "SWAP_TO_CBBTC" };
+  // token1 is expensive (ratio < 1): Swap token2 -> token1 to get MORE token1 tokens
+  // Example: ratio = 0.9975 means 1 token1 -> 0.9975 token2, so 1 token2 -> ~1.0025 token1 (gain +0.25% more tokens)
+  if (ratio <= 1 - cfg.lowerThreshold && !holdingToken1) {
+    return { type: "SWAP" };
   }
 
   // If we can't get MORE tokens (above threshold), hold
