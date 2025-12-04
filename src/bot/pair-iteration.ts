@@ -414,23 +414,35 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     // Execute swap
     if (DRY_RUN) {
       const gain = swapOutAmount - swapInAmount;
-      console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Would execute swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
+      const targetToken = currentToken === token1Symbol ? token2Symbol : token1Symbol;
+      console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Would execute swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${targetToken}`);
       console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Estimated gain: ${gain >= 0 ? '+' : ''}${gain.toFixed(8)}`);
+      console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Note: Swap not executed (DRY_RUN mode). Balances unchanged, so next iteration may make the same decision.`);
+      
+      // Store activity log FIRST (so it appears even if trade storage fails)
+      try {
+        await dbService.storeActivity({
+          message: `[${pair}] 🔄 [DRY RUN] SWAP Decision: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${targetToken} | Spread: ${(actualSpread * 100).toFixed(4)}% | Estimated Gain: ${gain >= 0 ? '+' : ''}${gain.toFixed(8)}`,
+          type: "info",
+        });
+        console.log(`[${pair}][Iteration ${iteration}] ✅ Activity log stored for DRY RUN swap`);
+      } catch (activityError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store activity log: ${activityError.message || activityError}`);
+      }
+      
+      // Store trade record
       try {
         await dbService.storeTrade({
           pair,
           type: "DRY_RUN_SWAP",
           from: currentToken,
-          to: currentToken === token1Symbol ? token2Symbol : token1Symbol,
+          to: targetToken,
           amount: amountToTrade,
           gain,
         });
-        await dbService.storeActivity({
-          message: `[${pair}][DRY RUN] Would swap ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`,
-          type: "info",
-        });
-      } catch (dbError: any) {
-        console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Could not store trade/activity (database not available): ${dbError.message || dbError}`);
+        console.log(`[${pair}][Iteration ${iteration}] ✅ Trade record stored for DRY RUN swap`);
+      } catch (tradeError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] ⚠️ Could not store trade record: ${tradeError.message || tradeError}`);
       }
     } else {
       try {
