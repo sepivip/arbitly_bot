@@ -5,7 +5,7 @@
 
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, getAccount } from "@solana/spl-token";
-import { connection, payer } from "../config/program";
+import { initConnectionAndPayer, getConnection, getPayer } from "../config/program";
 import { TOKENS } from "../constant/address";
 import { getDirectQuote } from "../strategy/priceService";
 import { decideAction } from "../strategy/meanReversion";
@@ -50,6 +50,8 @@ async function getTokenBalance(mint: PublicKey, decimals: number): Promise<numbe
  * Refresh balances and determine current holding
  */
 async function refreshBalancesAndHolding(): Promise<{ holding: Holding; cbBalance: number; wbBalance: number; totalBtc: number }> {
+  const connection = getConnection();
+  const payer = getPayer();
   const [cbBalance, wbBalance] = await Promise.all([
     getTokenBalance(TOKENS.CBBTC.mint, TOKENS.CBBTC.decimals),
     getTokenBalance(TOKENS.WBTC.mint, TOKENS.WBTC.decimals),
@@ -72,6 +74,11 @@ function toRawAmount(amountBtc: number, decimals: number = 8): bigint {
  * Run a single bot iteration
  */
 export async function runBotIteration(): Promise<void> {
+  // Initialize connection and payer first
+  await initConnectionAndPayer();
+  const connection = getConnection();
+  const payer = getPayer();
+  
   // Get or initialize state
   let state = await dbService.getBotState();
   let iteration = state ? state.iteration + 1 : 1;

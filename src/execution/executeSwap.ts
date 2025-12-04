@@ -1,7 +1,7 @@
 import { PublicKey, TransactionMessage, VersionedTransaction, AddressLookupTableAccount, TransactionInstruction } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { request, fetch } from "undici";
-import { connection, payer } from "../config/program";
+import { getConnection, getPayer } from "../config/program";
 import { JupiterQuoteResponse } from "../types";
 import { confirmTransaction } from "../module/confirm";
 import { SWAP_QUOTE_BASE_URL } from "../constant/url";
@@ -27,6 +27,8 @@ export async function executeSwap({
   slippageBps?: number;
   quote: JupiterQuoteResponse; // Use the quote we already have
 }): Promise<string> {
+  const connection = getConnection();
+  const payer = getPayer();
   // Use the quote passed in (from Lite API or wherever it came from)
   // Fetch swap transaction from Jupiter Lite API
   const swapResponse = await fetchSwapInstructions(quote, payer.publicKey.toBase58());
