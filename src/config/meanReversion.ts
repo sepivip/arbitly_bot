@@ -1,5 +1,6 @@
 import { readFileSync } from "fs";
-import { join } from "path";
+import { join, dirname } from "path";
+import { fileURLToPath } from "url";
 import { MeanReversionConfig } from "../strategy/types";
 
 export interface MeanReversionBotConfig extends MeanReversionConfig {
@@ -12,14 +13,30 @@ export interface MeanReversionBotConfig extends MeanReversionConfig {
   errorBackoffMs: number;
 }
 
-// Resolve config path - works with both ts-node and compiled JS
+// Get __dirname equivalent for ES modules
+function getDirname(): string {
+  if (typeof __dirname !== 'undefined') {
+    return __dirname;
+  }
+  // ES module environment
+  if (typeof import.meta !== 'undefined' && import.meta.url) {
+    return dirname(fileURLToPath(import.meta.url));
+  }
+  // Fallback to process.cwd()
+  return process.cwd();
+}
+
+// Resolve config path - works with both ts-node, compiled JS, and ES modules
 function getConfigPath(): string {
+  const currentDir = getDirname();
+  
   // Try multiple possible paths
   const possiblePaths = [
     join(process.cwd(), "config", "meanReversion.config.json"),
     join(process.cwd(), "..", "config", "meanReversion.config.json"),
-    join(__dirname, "../../config/meanReversion.config.json"),
-    join(__dirname, "../../../config/meanReversion.config.json"),
+    join(currentDir, "../../config/meanReversion.config.json"),
+    join(currentDir, "../../../config/meanReversion.config.json"),
+    join(currentDir, "../config/meanReversion.config.json"),
   ];
   
   for (const path of possiblePaths) {
