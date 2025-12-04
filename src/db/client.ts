@@ -50,13 +50,14 @@ function getDb() {
   return _db;
 }
 
-// Export lazy getters
-export const sql = new Proxy({} as ReturnType<typeof neon>, {
-  get(target, prop) {
-    return getSql()[prop as keyof typeof _sql];
-  }
-});
+// Export sql as a function that returns the sql client
+// This allows template tag usage: sql`SELECT * FROM table`
+export function sql(strings: TemplateStringsArray, ...values: any[]) {
+  const client = getSql();
+  return client(strings, ...values);
+}
 
+// Also export the client directly for cases where it's needed
 export const db = new Proxy({} as ReturnType<typeof drizzle>, {
   get(target, prop) {
     return getDb()[prop as keyof typeof _db];
