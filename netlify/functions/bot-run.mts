@@ -25,14 +25,16 @@ export default async (req: Request) => {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (error: any) {
-    console.error('Bot iteration failed:', error.message);
+    console.error('Bot iteration failed:', error);
+    console.error('Error stack:', error.stack);
+    console.error('Error message:', error.message);
     const executionTime = Date.now() - startTime;
     
-    // Store error in database
+    // Store error in database (but don't fail if this fails)
     try {
       const { storeActivity } = await import('../../src/db/service');
       await storeActivity({
-        message: `Bot iteration error: ${error.message}`,
+        message: `Bot iteration error: ${error.message || String(error)}`,
         type: 'error',
       });
     } catch (dbError) {
@@ -41,7 +43,8 @@ export default async (req: Request) => {
 
     return new Response(JSON.stringify({ 
       success: false, 
-      error: error.message,
+      error: error.message || String(error),
+      errorType: error.constructor?.name,
       executionTime,
       timestamp: new Date().toISOString()
     }), {
