@@ -5,6 +5,9 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+  
+[functions.bot-run]
+  included_files = ["node_modules/@coral-xyz/**", "node_modules/@solana/**", "node_modules/@neondatabase/**", "node_modules/drizzle-orm/**", "config/**"]
 
 [[redirects]]
   from = "/*"
