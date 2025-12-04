@@ -13,13 +13,14 @@ function getDatabaseUrl(): string {
   
   // Check if we're in Netlify environment
   if (typeof Netlify !== 'undefined' && Netlify?.env) {
-    databaseUrl = Netlify.env.get('DATABASE_URL');
+    // Try NETLIFY_DATABASE_URL first (Netlify convention), then DATABASE_URL
+    databaseUrl = Netlify.env.get('NETLIFY_DATABASE_URL') || Netlify.env.get('DATABASE_URL');
   } else {
-    databaseUrl = process.env.DATABASE_URL;
+    databaseUrl = process.env.DATABASE_URL || process.env.NETLIFY_DATABASE_URL;
   }
 
   if (!databaseUrl) {
-    throw new Error('DATABASE_URL environment variable is required');
+    throw new Error('DATABASE_URL or NETLIFY_DATABASE_URL environment variable is required');
   }
 
   return databaseUrl;
