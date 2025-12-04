@@ -1,7 +1,7 @@
 /**
- * Neon DB client setup
- * Supports both Netlify DB and standalone Neon databases
- * Uses connection pooling for serverless environments
+ * Neon DB client setup for Netlify Functions
+ * Based on: https://neon.com/docs/guides/netlify-functions
+ * Uses raw SQL queries with Neon serverless driver for reliability
  */
 
 import { neon } from '@neondatabase/serverless';
@@ -32,15 +32,13 @@ function getDatabaseUrl(): string {
 }
 
 // Create Neon HTTP client (optimized for serverless)
-// Use pooled connection for better performance in serverless
+// Following Neon's Netlify Functions guide: https://neon.com/docs/guides/netlify-functions
 const databaseUrl = getDatabaseUrl();
-const sql = neon(databaseUrl);
+export const sql = neon(databaseUrl);
 
-// Create Drizzle ORM instance with proper configuration
-// Note: Using neon-http adapter which should work with Neon's HTTP API
-export const db = drizzle(sql, { 
-  schema,
-});
+// Create Drizzle ORM instance for schema management (migrations, etc.)
+// Note: We use raw SQL for queries, Drizzle only for migrations
+export const db = drizzle(sql, { schema });
 
 // Export schema for use in other files
 export { schema };
