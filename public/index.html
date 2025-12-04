@@ -32,15 +32,35 @@
     body {
       font-family: 'Manrope', -apple-system, 'system-ui', 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
       background: var(--bg-primary);
+      background-image: 
+        radial-gradient(circle at 20% 50%, rgba(0, 255, 136, 0.1) 0%, transparent 50%),
+        radial-gradient(circle at 80% 80%, rgba(0, 255, 136, 0.08) 0%, transparent 50%),
+        radial-gradient(circle at 40% 20%, rgba(0, 255, 136, 0.05) 0%, transparent 50%);
+      background-attachment: fixed;
       color: var(--text-primary);
       padding: 0;
       min-height: 100vh;
       line-height: 1.6;
+      position: relative;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: 
+        linear-gradient(135deg, rgba(0, 255, 136, 0.03) 0%, transparent 50%),
+        linear-gradient(45deg, rgba(0, 255, 136, 0.02) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
     }
 
     .header {
-      background: linear-gradient(180deg, rgba(17, 17, 17, 0.95) 0%, rgba(10, 10, 10, 0.95) 100%);
-      backdrop-filter: blur(20px);
+      background: linear-gradient(180deg, rgba(17, 17, 17, 0.98) 0%, rgba(10, 10, 10, 0.98) 100%);
+      backdrop-filter: blur(20px) saturate(180%);
       border-bottom: 1px solid var(--border-color);
       padding: 20px 40px;
       position: sticky;
@@ -107,6 +127,8 @@
       max-width: 1400px;
       margin: 0 auto;
       padding: 40px 20px;
+      position: relative;
+      z-index: 1;
     }
 
     .page-title {
