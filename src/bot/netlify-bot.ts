@@ -149,6 +149,12 @@ export async function runBotIteration(): Promise<void> {
     const action = decideAction(actualRatio, holding, config);
     console.log(`[Iteration ${iteration}] Decision: ${action.type}${action.type === "SWAP" ? ` (threshold: ${(config.swapThreshold * 100).toFixed(4)}%)` : ""}`);
 
+    // Log quote information to activity log
+    await dbService.storeActivity({
+      message: `Quote: ${swapInAmount.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"} | Ratio: ${actualRatio.toFixed(6)} | Spread: ${(actualSpread * 100).toFixed(4)}% | Decision: ${action.type}`,
+      type: "info",
+    });
+
     // Update state in database
     await dbService.updateBotState({
       status: "running",
