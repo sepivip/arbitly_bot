@@ -1,5 +1,5 @@
 import { BN } from "@coral-xyz/anchor";
-import { program } from "../../config/program";
+// Note: program removed to avoid JSON import issues in ES modules
 
 const buyIx = async (refinedPlan: any, amountIn: any, minAmountOut: any, remainingAccounts: any) => {
   //    Contact to https://t.me/vvizardev
