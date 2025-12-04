@@ -5,7 +5,6 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-  external_node_modules = ["@coral-xyz/anchor", "@solana/web3.js", "@solana/spl-token"]
 
 [[redirects]]
   from = "/*"
