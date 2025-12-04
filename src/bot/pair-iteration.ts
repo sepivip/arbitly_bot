@@ -284,15 +284,31 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
 
     console.log(`[${pair}][Iteration ${iteration}] Quote result: ${swapInAmount.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
 
+    // Calculate ratio: always represents token1 -> token2 (how many token2 per 1 token1)
+    // This is what decideAction expects
+    // 
+    // When swapping token1 → token2:
+    //   Quote: X token1 → Y token2
+    //   Ratio (token1 -> token2) = Y/X = swapOutAmount/swapInAmount ✅
+    //
+    // When swapping token2 → token1:
+    //   Quote: X token2 → Y token1
+    //   This gives us: Y token1 per X token2, or Y/X token1 per 1 token2
+    //   To get token1 -> token2: 1 token1 = X/Y token2
+    //   So ratio (token1 -> token2) = X/Y = swapInAmount/swapOutAmount
     let actualRatio: number;
     if (currentToken === token1Symbol) {
+      // Swapping token1 -> token2: ratio = token2/token1 = outAmount/inAmount
       actualRatio = swapOutAmount / swapInAmount;
     } else {
+      // Swapping token2 -> token1: quote gives token1/token2, need to invert for token1 -> token2
+      // If 1 token2 -> Y token1, then 1 token1 -> 1/Y token2
+      // So ratio (token1 -> token2) = 1 / (Y/1) = 1/Y = inAmount/outAmount
       actualRatio = swapInAmount / swapOutAmount;
     }
 
     const actualSpread = Math.abs(actualRatio - 1);
-    console.log(`[${pair}][Iteration ${iteration}] Calculated ratio: ${actualRatio.toFixed(6)} (${token2Symbol}/${token1Symbol})`);
+    console.log(`[${pair}][Iteration ${iteration}] Calculated ratio: ${actualRatio.toFixed(6)} (${token1Symbol}→${token2Symbol}, meaning 1 ${token1Symbol} = ${actualRatio.toFixed(6)} ${token2Symbol})`);
     console.log(`[${pair}][Iteration ${iteration}] Spread: ${(actualSpread * 100).toFixed(4)}%`);
     
     // Determine if holding token1 (true) or token2 (false)
