@@ -1,6 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, getAccount } from "@solana/spl-token";
-import { connection, payer } from "./config/program";
+import { getConnection, getPayer } from "./config/program";
 import { TOKENS } from "./constant/address";
 import { getDirectQuote } from "./strategy/priceService";
 import { decideAction } from "./strategy/meanReversion";
@@ -25,7 +25,7 @@ const DRY_RUN = process.env.DRY_RUN === "true" || process.env.DRY_RUN === "1";
 /**
  * Get token balance in human-readable units
  */
-async function getTokenBalance(mint: PublicKey, decimals: number): Promise<number> {
+async function getTokenBalance(mint: PublicKey, decimals: number, connection: any, payer: any): Promise<number> {
   try {
     const ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
     const accountInfo = await getAccount(connection, ata);
@@ -48,10 +48,10 @@ async function getTokenBalance(mint: PublicKey, decimals: number): Promise<numbe
 /**
  * Refresh balances and determine current holding
  */
-async function refreshBalancesAndHolding(): Promise<{ holding: Holding; cbBalance: number; wbBalance: number; totalBtc: number }> {
+async function refreshBalancesAndHolding(connection: any, payer: any): Promise<{ holding: Holding; cbBalance: number; wbBalance: number; totalBtc: number }> {
   const [cbBalance, wbBalance] = await Promise.all([
-    getTokenBalance(TOKENS.CBBTC.mint, TOKENS.CBBTC.decimals),
-    getTokenBalance(TOKENS.WBTC.mint, TOKENS.WBTC.decimals),
+    getTokenBalance(TOKENS.CBBTC.mint, TOKENS.CBBTC.decimals, connection, payer),
+    getTokenBalance(TOKENS.WBTC.mint, TOKENS.WBTC.decimals, connection, payer),
   ]);
 
   const holding: Holding = cbBalance > wbBalance ? "CBBTC" : "WBTC";
@@ -71,6 +71,9 @@ function toRawAmount(amountBtc: number, decimals: number = 8): bigint {
  * Main mean reversion bot
  */
 async function main() {
+  const connection = await getConnection();
+  const payer = await getPayer();
+
   console.log("🚀 Mean Reversion Bot Starting...");
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
   console.log(`Wallet: ${payer.publicKey.toBase58()}`);
@@ -89,7 +92,7 @@ async function main() {
   console.log("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
 
   // Get initial balances
-  const initial = await refreshBalancesAndHolding();
+  const initial = await refreshBalancesAndHolding(connection, payer);
   let holding: Holding = initial.holding;
   let cbBalance = initial.cbBalance;
   let wbBalance = initial.wbBalance;
@@ -102,11 +105,18 @@ async function main() {
   console.log(`  Current holding: ${holding}\n`);
 
   if (totalBtc < config.minTradeBtc) {
-    console.error(`❌ Error: Total balance (${totalBtc.toFixed(8)} BTC) is below minimum trade size (${config.minTradeBtc} BTC)`);
-    console.error(`   Please fund your wallet with at least ${config.minTradeBtc} BTC`);
-    stateManager.setStatus("error");
-    stateManager.addActivity(`Error: Insufficient balance (${totalBtc.toFixed(8)} BTC < ${config.minTradeBtc} BTC)`, "error");
-    process.exit(1);
+    const msg = `Total balance (${totalBtc.toFixed(8)} BTC) is below minimum trade size (${config.minTradeBtc} BTC)`;
+    if (DRY_RUN) {
+      console.warn(`⚠️  Warning: ${msg}`);
+      console.warn(`   Bot will run in monitoring mode only (no swaps possible)`);
+      stateManager.addActivity(`Warning: ${msg} - monitoring only`, "warning");
+    } else {
+      console.error(`❌ Error: ${msg}`);
+      console.error(`   Please fund your wallet with at least ${config.minTradeBtc} BTC`);
+      stateManager.setStatus("error");
+      stateManager.addActivity(`Error: Insufficient balance (${totalBtc.toFixed(8)} BTC < ${config.minTradeBtc} BTC)`, "error");
+      process.exit(1);
+    }
   }
 
   // Initialize state manager
@@ -123,7 +133,7 @@ async function main() {
       consecutiveErrors = 0; // Reset on success
 
       // Refresh balances to get current amounts
-      const refreshed = await refreshBalancesAndHolding();
+      const refreshed = await refreshBalancesAndHolding(connection, payer);
       cbBalance = refreshed.cbBalance;
       wbBalance = refreshed.wbBalance;
       totalBtc = refreshed.totalBtc;
@@ -131,8 +141,14 @@ async function main() {
       // Determine current token we're "in" (whichever has balance)
       // After a swap, we'll be in the opposite token
       if (cbBalance === 0 && wbBalance === 0) {
-        console.error("❌ Error: No BTC balance found. Exiting.");
-        process.exit(1);
+        if (DRY_RUN) {
+          console.log(`[${new Date().toISOString()}] 💤 Monitoring mode: No balance to trade. Waiting...`);
+          await sleep(config.pollIntervalMs);
+          continue;
+        } else {
+          console.error("❌ Error: No BTC balance found. Exiting.");
+          process.exit(1);
+        }
       }
 
       // Determine which token we're currently holding (for quoting)
@@ -184,7 +200,7 @@ async function main() {
       const standardizedRatio = ratioOutAmount / ratioInAmount; // WBTC/cbBTC
 
       // Decide action based on ACTUAL ratio (from MAX balance quote)
-      const action = decideAction(actualRatio, holding, config);
+      const action = decideAction(actualRatio, holding === "CBBTC", config);
 
       const timestamp = new Date().toISOString();
       const actualSpread = Math.abs(actualRatio - 1);
@@ -212,7 +228,7 @@ async function main() {
       console.log(`  ${spreadEmoji} Spread: ${spreadPercent >= 0 ? '+' : ''}${spreadPercent.toFixed(4)}% | ${isCheaper === "cbBTC" ? "🟡 cbBTC cheaper" : "🟠 WBTC cheaper"}`);
       console.log(`  ${gainEmoji} Quote: ${swapInAmount.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"} (${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}%)`);
       console.log(`  📊 Ratio: ${actualRatio.toFixed(6)} WBTC/cbBTC | 💵 Balances: 🟡 ${cbBalance.toFixed(8)} | 🟠 ${wbBalance.toFixed(8)}`);
-      console.log(`  ${action.type === "SWAP_TO_CBBTC" ? "🔄" : action.type === "SWAP_TO_WBTC" ? "🔄" : "⏸️"} Action: ${action.type}`);
+      console.log(`  ${action.type === "SWAP" ? "🔄" : "⏸️"} Action: ${action.type}`);
 
       // Kill-switch: Check for extreme spreads (possible depeg)
       if (actualSpread > config.extremeSpreadThreshold) {
@@ -279,7 +295,7 @@ async function main() {
           await sleep(2000);
 
           // Refresh balances
-          const refreshed = await refreshBalancesAndHolding();
+          const refreshed = await refreshBalancesAndHolding(connection, payer);
           const oldTotalBtc = totalBtc;
           holding = refreshed.holding;
           cbBalance = refreshed.cbBalance;

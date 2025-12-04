@@ -52,7 +52,8 @@ async function main() {
       const ratio = outAmount / inAmount; // WBTC/cbBTC
 
       // Decide action
-      const action = decideAction(ratio, holding, config);
+      const holdingToken1 = holding === "CBBTC"; // true if holding CBBTC (token1), false if holding WBTC (token2)
+      const action = decideAction(ratio, holdingToken1, config);
 
       const timestamp = new Date().toISOString();
       console.log(`[${timestamp}] Iteration #${iteration}`);
@@ -62,29 +63,31 @@ async function main() {
       console.log(`  Action: ${action.type}`);
 
       // Simulate swap
-      if (action.type === "SWAP_TO_WBTC") {
-        // Swap cbBTC -> WBTC
-        const newAmount = amount * ratio; // Approximate extra BTC from better rate
-        const gain = newAmount - amount;
-        amount = newAmount;
-        holding = "WBTC";
-        console.log(`  ✅ Swapped to WBTC. New amount: ${amount.toFixed(8)} BTC (+${gain.toFixed(8)} BTC)`);
-      } else if (action.type === "SWAP_TO_CBBTC") {
-        // Need reverse quote: WBTC -> cbBTC
-        const reverseQuote = await getDirectQuote(
-          TOKENS.WBTC.mint,
-          TOKENS.CBBTC.mint,
-          BigInt(Math.round(amount * 10 ** TOKENS.WBTC.decimals))
-        );
-        const reverseInAmount = Number(reverseQuote.inAmount) / 10 ** TOKENS.WBTC.decimals;
-        const reverseOutAmount = Number(reverseQuote.outAmount) / 10 ** TOKENS.CBBTC.decimals;
-        const reverseRatio = reverseOutAmount / reverseInAmount; // cbBTC/WBTC
-        
-        const newAmount = amount * reverseRatio;
-        const gain = newAmount - amount;
-        amount = newAmount;
-        holding = "CBBTC";
-        console.log(`  ✅ Swapped to cbBTC. New amount: ${amount.toFixed(8)} BTC (+${gain.toFixed(8)} BTC)`);
+      if (action.type === "SWAP") {
+        if (holding === "CBBTC") {
+          // Swap cbBTC -> WBTC
+          const newAmount = amount * ratio; // Approximate extra BTC from better rate
+          const gain = newAmount - amount;
+          amount = newAmount;
+          holding = "WBTC";
+          console.log(`  ✅ Swapped to WBTC. New amount: ${amount.toFixed(8)} BTC (+${gain.toFixed(8)} BTC)`);
+        } else {
+          // Need reverse quote: WBTC -> cbBTC
+          const reverseQuote = await getDirectQuote(
+            TOKENS.WBTC.mint,
+            TOKENS.CBBTC.mint,
+            BigInt(Math.round(amount * 10 ** TOKENS.WBTC.decimals))
+          );
+          const reverseInAmount = Number(reverseQuote.inAmount) / 10 ** TOKENS.WBTC.decimals;
+          const reverseOutAmount = Number(reverseQuote.outAmount) / 10 ** TOKENS.CBBTC.decimals;
+          const reverseRatio = reverseOutAmount / reverseInAmount; // cbBTC/WBTC
+
+          const newAmount = amount * reverseRatio;
+          const gain = newAmount - amount;
+          amount = newAmount;
+          holding = "CBBTC";
+          console.log(`  ✅ Swapped to cbBTC. New amount: ${amount.toFixed(8)} BTC (+${gain.toFixed(8)} BTC)`);
+        }
       } else {
         console.log(`  ⏸️  Holding position`);
       }
