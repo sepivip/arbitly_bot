@@ -2,6 +2,9 @@
   "name": "test-bot",
   "version": "1.0.0",
   "main": "index.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "dev": "ts-node ./src/index.ts",
     "sanity": "ts-node ./src/sanity.ts",
