@@ -3,43 +3,20 @@ import { bs58 } from "@coral-xyz/anchor/dist/cjs/utils/bytes.js";
 import { Connection, Keypair } from "@solana/web3.js";
 import { mainnetPRC, privateKey } from "./loadEnv";
 
-// Lazy initialization to avoid errors at module load time
-let _connection: Connection | null = null;
-let _payer: Keypair | null = null;
+// Create connection and payer (will throw if env vars not set, which is expected)
+let connection: Connection;
+let payer: Keypair;
 
-function getConnection() {
-  if (!_connection) {
-    try {
-      _connection = new Connection(mainnetPRC, "processed");
-    } catch (error) {
-      console.error("Failed to create connection:", error);
-      throw error;
-    }
-  }
-  return _connection;
+try {
+  connection = new Connection(mainnetPRC, "processed");
+  payer = Keypair.fromSecretKey(bs58.decode(privateKey));
+} catch (error: any) {
+  console.error("Failed to initialize connection/payer:", error.message);
+  // Re-throw with more context
+  throw new Error(`Failed to initialize Solana connection: ${error.message}`);
 }
 
-function getPayer() {
-  if (!_payer) {
-    try {
-      _payer = Keypair.fromSecretKey(bs58.decode(privateKey));
-    } catch (error) {
-      console.error("Failed to create payer:", error);
-      throw error;
-    }
-  }
-  return _payer;
+export {
+    payer,
+    connection
 }
-
-// Export lazy getters
-export const connection = new Proxy({} as Connection, {
-  get(target, prop) {
-    return getConnection()[prop as keyof Connection];
-  }
-});
-
-export const payer = new Proxy({} as Keypair, {
-  get(target, prop) {
-    return getPayer()[prop as keyof Keypair];
-  }
-});
