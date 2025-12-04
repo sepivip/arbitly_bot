@@ -6,6 +6,18 @@
   directory = "netlify/functions"
   node_bundler = "esbuild"
 
+# Redirect API endpoints to Netlify functions
+[[redirects]]
+  from = "/api/state"
+  to = "/.netlify/functions/api-state"
+  status = 200
+
+[[redirects]]
+  from = "/api/bot-run"
+  to = "/.netlify/functions/bot-run"
+  status = 200
+
+# Catch-all redirect for SPA
 [[redirects]]
   from = "/*"
   to = "/index.html"
