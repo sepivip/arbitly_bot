@@ -25,12 +25,32 @@ async function getTokenBalance(mint: PublicKey, decimals: number, tokenSymbol?: 
   const connection = await getConnection();
   const payer = await getPayer();
   try {
-    const ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
-    if (tokenSymbol) {
-      console.log(`[Balance Check] ${tokenSymbol} - ATA: ${ata.toBase58()}, Mint: ${mint.toBase58()}`);
+    // First, check if the mint is Token-2022 by checking its owner program
+    const mintInfo = await connection.getAccountInfo(mint);
+    if (!mintInfo) {
+      if (tokenSymbol) {
+        console.log(`[Balance Check] ${tokenSymbol} - Mint account not found`);
+      }
+      return 0;
     }
     
-    // First, check the account owner program to determine if it's Token-2022
+    const isToken2022Mint = mintInfo.owner.equals(TOKEN_2022_PROGRAM_ID);
+    
+    // Calculate ATA based on the mint's program
+    let ata: PublicKey;
+    if (isToken2022Mint) {
+      // For Token-2022, use TOKEN_2022_PROGRAM_ID
+      ata = getAssociatedTokenAddressSync(mint, payer.publicKey, false, TOKEN_2022_PROGRAM_ID);
+    } else {
+      // For standard SPL Token, use default (TOKEN_PROGRAM_ID)
+      ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
+    }
+    
+    if (tokenSymbol) {
+      console.log(`[Balance Check] ${tokenSymbol} - ATA: ${ata.toBase58()}, Mint: ${mint.toBase58()}, Program: ${isToken2022Mint ? 'Token-2022' : 'SPL Token'}`);
+    }
+    
+    // Check the account owner program to determine if it's Token-2022
     const accountInfo = await connection.getAccountInfo(ata);
     
     if (!accountInfo) {
@@ -219,7 +239,7 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     const quoteAmountRaw = toRawAmount(currentBalance, fromDecimals);
     
     // Validate quote amount
-    if (quoteAmountRaw <= 0n) {
+    if (quoteAmountRaw <= BigInt(0)) {
       throw new Error(`Invalid quote amount for ${pair}: ${quoteAmountRaw.toString()} (from balance ${currentBalance.toFixed(8)} with ${fromDecimals} decimals)`);
     }
 

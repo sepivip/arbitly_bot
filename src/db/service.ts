@@ -59,11 +59,11 @@ export async function getRecentTrades(limit: number = 50, pair?: string) {
   try {
     const { sql } = await import('./client');
     // Use template tag function (not function call) as shown in Neon Netlify Functions guide
-    let rows;
+    let rows: any[];
     if (pair) {
-      rows = await sql`SELECT * FROM trades WHERE pair = ${pair} ORDER BY timestamp DESC LIMIT ${limit}`;
+      rows = await sql`SELECT * FROM trades WHERE pair = ${pair} ORDER BY timestamp DESC LIMIT ${limit}` as any;
     } else {
-      rows = await sql`SELECT * FROM trades ORDER BY timestamp DESC LIMIT ${limit}`;
+      rows = await sql`SELECT * FROM trades ORDER BY timestamp DESC LIMIT ${limit}` as any;
     }
     
     return rows.map((trade: any) => ({
@@ -106,9 +106,9 @@ export async function getRecentActivities(limit: number = 100) {
   try {
     const { sql } = await import('./client');
     // Use template tag function (not function call) as shown in Neon Netlify Functions guide
-    const rows = await sql`SELECT * FROM activities ORDER BY timestamp DESC LIMIT ${limit}`;
+    const rows = await sql`SELECT * FROM activities ORDER BY timestamp DESC LIMIT ${limit}` as any;
     
-    return rows.map((activity: any) => ({
+    return (rows as any[]).map((activity: any) => ({
       timestamp: new Date(activity.timestamp).toISOString(),
       message: activity.message,
       type: activity.type as 'info' | 'success' | 'warning' | 'error',
@@ -126,9 +126,9 @@ export async function updateBotState(state: BotStateData): Promise<void> {
   try {
     const { sql } = await import('./client');
     // Check if state exists for this pair
-    const existing = await sql`SELECT * FROM bot_state WHERE pair = ${state.pair} LIMIT 1`;
+    const existing = await sql`SELECT * FROM bot_state WHERE pair = ${state.pair} LIMIT 1` as any;
     
-    if (existing.length > 0) {
+    if ((existing as any[]).length > 0) {
       // Update existing state
       await sql`
         UPDATE bot_state SET
@@ -168,18 +168,18 @@ export async function updateBotState(state: BotStateData): Promise<void> {
 export async function getBotState(pair?: string): Promise<BotStateData | null> {
   try {
     const { sql } = await import('./client');
-    let rows;
+    let rows: any[];
     if (pair) {
-      rows = await sql`SELECT * FROM bot_state WHERE pair = ${pair} LIMIT 1`;
+      rows = await sql`SELECT * FROM bot_state WHERE pair = ${pair} LIMIT 1` as any;
     } else {
-      rows = await sql`SELECT * FROM bot_state ORDER BY last_update DESC LIMIT 1`;
+      rows = await sql`SELECT * FROM bot_state ORDER BY last_update DESC LIMIT 1` as any;
     }
     
     if (!rows || rows.length === 0) {
       return null;
     }
 
-    const state = rows[0];
+    const state = rows[0] as any;
     return {
       pair: state.pair || 'BTC',
       status: state.status as 'running' | 'stopped' | 'error',
@@ -204,9 +204,9 @@ export async function getBotState(pair?: string): Promise<BotStateData | null> {
 export async function getAllBotStates(): Promise<BotStateData[]> {
   try {
     const { sql } = await import('./client');
-    const rows = await sql`SELECT * FROM bot_state ORDER BY pair, last_update DESC`;
+    const rows = await sql`SELECT * FROM bot_state ORDER BY pair, last_update DESC` as any;
     
-    return rows.map((state: any) => ({
+    return (rows as any[]).map((state: any) => ({
       pair: state.pair || 'BTC',
       status: state.status as 'running' | 'stopped' | 'error',
       startTime: new Date(state.start_time),
