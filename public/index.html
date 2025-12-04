@@ -411,7 +411,10 @@
         Mean Reversion Bot
         <span id="statusBadge" class="status-badge status-stopped">Stopped</span>
       </div>
-      <div class="uptime" id="uptime">Uptime: --</div>
+      <div style="display: flex; align-items: center; gap: 15px;">
+        <button id="refreshBtn" onclick="fetchState()" style="background: var(--accent-green); color: white; border: none; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; transition: opacity 0.2s;">🔄 Refresh</button>
+        <div class="uptime" id="uptime">Uptime: --</div>
+      </div>
     </div>
   </div>
 
@@ -506,15 +509,23 @@
   </div>
 
   <script>
-    let pollInterval: number | null = null;
-
     async function fetchState() {
+      const refreshBtn = document.getElementById('refreshBtn');
+      const originalText = refreshBtn.textContent;
+      refreshBtn.textContent = '⏳ Loading...';
+      refreshBtn.style.opacity = '0.7';
+      refreshBtn.disabled = true;
+      
       try {
         const response = await fetch('/api/state');
         const state = await response.json();
         updateUI(state);
       } catch (error) {
         console.error('Failed to fetch state:', error);
+      } finally {
+        refreshBtn.textContent = originalText;
+        refreshBtn.style.opacity = '1';
+        refreshBtn.disabled = false;
       }
     }
 
@@ -617,14 +628,9 @@
       }
     }
 
-    // Poll state every 1 minute (matches bot execution frequency)
-    function startPolling() {
-      fetchState();
-      pollInterval = setInterval(fetchState, 60000); // 60 seconds = 1 minute
-    }
-
-    // Start polling on page load (dashboard only - bot runs separately)
-    startPolling();
+    // Load data on page load (no automatic polling - user can refresh manually)
+    // This reduces API calls to only when needed
+    fetchState();
   </script>
 </body>
 </html>
