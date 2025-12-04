@@ -80,14 +80,6 @@ async function checkSingleMint(
       console.log(`  ✅ Balance: ${balance.toFixed(tokenDecimals)}`);
       console.log(`  Raw amount: ${account.amount.toString()}`);
       console.log(`  Owner: ${account.owner.toBase58()}`);
-      
-      // Check if account is frozen or closed
-      if (account.state === 1) {
-        console.log(`  ⚠️  Account is frozen`);
-      }
-      if (account.state === 2) {
-        console.log(`  ⚠️  Account is closed`);
-      }
     } catch (error: any) {
       const errorMsg = error.message || error.toString();
       console.log(`  ❌ Error: ${errorMsg}`);
