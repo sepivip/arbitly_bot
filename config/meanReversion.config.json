@@ -2,7 +2,7 @@
   "upperThreshold": 0.0015,
   "lowerThreshold": 0.0015,
   "neutralBand": 0.001,
-  "pollIntervalMs": 10000,
+  "pollIntervalMs": 5000,
   "tradeFraction": 0.5,
   "minTradeBtc": 0.001,
   "slippageBps": 1,

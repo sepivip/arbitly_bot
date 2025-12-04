@@ -617,31 +617,13 @@
       }
     }
 
-    // Trigger bot execution every 5 seconds
-    let botInterval;
-    function startBotExecution() {
-      // Trigger immediately on load
-      fetch('/.netlify/functions/bot-run', { method: 'POST' }).catch(err => 
-        console.error('Failed to trigger bot:', err)
-      );
-      // Then every 5 seconds
-      botInterval = setInterval(async () => {
-        try {
-          await fetch('/.netlify/functions/bot-run', { method: 'POST' });
-        } catch (error) {
-          console.error('Failed to trigger bot execution:', error);
-        }
-      }, 5000); // Every 5 seconds
-    }
-
-    // Poll state every 2 seconds
+    // Poll state every 2 seconds (dashboard updates only)
     function startPolling() {
       fetchState();
       pollInterval = setInterval(fetchState, 2000);
     }
 
-    // Start both bot execution and polling on page load
-    startBotExecution();
+    // Start polling on page load (dashboard only - bot runs separately)
     startPolling();
   </script>
 </body>
