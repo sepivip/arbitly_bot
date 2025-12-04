@@ -170,7 +170,12 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
   const { pair, token1, token2, token1Symbol, token2Symbol } = pairConfig;
   
   // Get or initialize state for this pair
-  let state = await dbService.getBotState(pair);
+  let state = null;
+  try {
+    state = await dbService.getBotState(pair);
+  } catch (dbError: any) {
+    console.log(`[${pair}][Iteration 1] Could not load bot state (database not available): ${dbError.message || dbError}`);
+  }
   let iteration = state ? state.iteration + 1 : 1;
   let consecutiveErrors = state ? state.consecutiveErrors : 0;
 
@@ -201,16 +206,25 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
   // Initialize if first run
   if (!state) {
     if (totalBalance < config.minTradeBtc) {
-      await dbService.storeActivity({
-        message: `[${pair}] Insufficient balance: ${totalBalance.toFixed(8)} < ${config.minTradeBtc}`,
-        type: "warning",
-      });
+      try {
+        await dbService.storeActivity({
+          message: `[${pair}] Insufficient balance: ${totalBalance.toFixed(8)} < ${config.minTradeBtc}`,
+          type: "warning",
+        });
+      } catch (dbError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] Insufficient balance but could not log to database`);
+      }
+      console.log(`[${pair}][Iteration ${iteration}] ⚠️ Insufficient balance: ${totalBalance.toFixed(8)} < ${config.minTradeBtc}`);
       return;
     }
-    await dbService.storeActivity({
-      message: `[${pair}] Bot started`,
-      type: "info",
-    });
+    try {
+      await dbService.storeActivity({
+        message: `[${pair}] Bot started`,
+        type: "info",
+      });
+    } catch (dbError: any) {
+      console.log(`[${pair}][Iteration ${iteration}] Bot started but could not log to database`);
+    }
   }
 
   const initialBalance = state?.initialBalance || totalBalance;
@@ -287,13 +301,18 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     console.log(`[${pair}][Iteration ${iteration}] Decision: ${action.type}${action.type === "SWAP" ? ` (threshold: ${(config.upperThreshold * 100).toFixed(4)}%)` : ""}`);
 
     // Log quote information to activity log
-    await dbService.storeActivity({
-      message: `[${pair}] Quote: ${swapInAmount.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol} | Ratio: ${actualRatio.toFixed(6)} | Spread: ${(actualSpread * 100).toFixed(4)}% | Decision: ${action.type}`,
-      type: "info",
-    });
+    try {
+      await dbService.storeActivity({
+        message: `[${pair}] Quote: ${swapInAmount.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol} | Ratio: ${actualRatio.toFixed(6)} | Spread: ${(actualSpread * 100).toFixed(4)}% | Decision: ${action.type}`,
+        type: "info",
+      });
+    } catch (dbError: any) {
+      console.log(`[${pair}][Iteration ${iteration}] Could not store activity (database not available): ${dbError.message || dbError}`);
+    }
 
     // Update state in database
-    await dbService.updateBotState({
+    try {
+      await dbService.updateBotState({
       pair,
       status: "running",
       startTime: state?.startTime || new Date(),
@@ -307,14 +326,22 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
       spread: actualRatio - 1,
       action: action.type,
       consecutiveErrors: 0,
-    });
+      });
+    } catch (dbError: any) {
+      console.log(`[${pair}][Iteration ${iteration}] Could not update bot state (database not available): ${dbError.message || dbError}`);
+    }
 
     // Check kill-switch
     if (actualSpread > config.extremeSpreadThreshold) {
-      await dbService.storeActivity({
-        message: `[${pair}] Kill-switch: Extreme spread detected (${(actualSpread * 100).toFixed(2)}%)`,
-        type: "warning",
-      });
+      try {
+        await dbService.storeActivity({
+          message: `[${pair}] Kill-switch: Extreme spread detected (${(actualSpread * 100).toFixed(2)}%)`,
+          type: "warning",
+        });
+      } catch (dbError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] Kill-switch triggered but could not log to database`);
+      }
+      console.log(`[${pair}][Iteration ${iteration}] ⚠️ Kill-switch: Extreme spread detected (${(actualSpread * 100).toFixed(2)}%)`);
       return;
     }
 
@@ -326,10 +353,15 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
 
     const amountToTrade = currentBalance;
     if (amountToTrade < config.minTradeBtc) {
-      await dbService.storeActivity({
-        message: `[${pair}] Trade amount (${amountToTrade.toFixed(8)}) below minimum`,
-        type: "warning",
-      });
+      try {
+        await dbService.storeActivity({
+          message: `[${pair}] Trade amount (${amountToTrade.toFixed(8)}) below minimum`,
+          type: "warning",
+        });
+      } catch (dbError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] Trade amount below minimum but could not log to database`);
+      }
+      console.log(`[${pair}][Iteration ${iteration}] Trade amount (${amountToTrade.toFixed(8)}) below minimum (${config.minTradeBtc})`);
       return;
     }
 
@@ -338,18 +370,22 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
       const gain = swapOutAmount - swapInAmount;
       console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Would execute swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
       console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Estimated gain: ${gain >= 0 ? '+' : ''}${gain.toFixed(8)}`);
-      await dbService.storeTrade({
-        pair,
-        type: "DRY_RUN_SWAP",
-        from: currentToken,
-        to: currentToken === token1Symbol ? token2Symbol : token1Symbol,
-        amount: amountToTrade,
-        gain,
-      });
-      await dbService.storeActivity({
-        message: `[${pair}][DRY RUN] Would swap ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`,
-        type: "info",
-      });
+      try {
+        await dbService.storeTrade({
+          pair,
+          type: "DRY_RUN_SWAP",
+          from: currentToken,
+          to: currentToken === token1Symbol ? token2Symbol : token1Symbol,
+          amount: amountToTrade,
+          gain,
+        });
+        await dbService.storeActivity({
+          message: `[${pair}][DRY RUN] Would swap ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`,
+          type: "info",
+        });
+      } catch (dbError: any) {
+        console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Could not store trade/activity (database not available): ${dbError.message || dbError}`);
+      }
     } else {
       try {
         console.log(`[${pair}][Iteration ${iteration}] Executing LIVE swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
@@ -402,12 +438,17 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     }
   } catch (error: any) {
     consecutiveErrors++;
-    await dbService.storeActivity({
-      message: `[${pair}] Error in iteration #${iteration}: ${error.message || error}`,
-      type: "error",
-    });
+    try {
+      await dbService.storeActivity({
+        message: `[${pair}] Error in iteration #${iteration}: ${error.message || error}`,
+        type: "error",
+      });
+    } catch (dbError: any) {
+      console.error(`[${pair}][Iteration ${iteration}] Error occurred and could not log to database: ${error.message || error}`);
+    }
 
-    await dbService.updateBotState({
+    try {
+      await dbService.updateBotState({
       pair,
       status: consecutiveErrors >= config.maxConsecutiveErrors ? "error" : "running",
       startTime: state?.startTime || new Date(),
@@ -421,7 +462,10 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
       spread: 0,
       action: "ERROR",
       consecutiveErrors,
-    });
+      });
+    } catch (dbError: any) {
+      console.error(`[${pair}][Iteration ${iteration}] Could not update error state in database`);
+    }
 
     throw error;
   }
