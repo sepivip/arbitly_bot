@@ -308,12 +308,19 @@
     }
 
     .activity-item {
-      padding: 14px;
-      margin-bottom: 10px;
+      padding: 16px;
+      margin-bottom: 12px;
       border-radius: 12px;
       font-size: 13px;
       border-left: 4px solid var(--border-color);
       background: var(--bg-secondary);
+      transition: all 0.2s;
+      line-height: 1.6;
+    }
+
+    .activity-item:hover {
+      background: #2f2f2f;
+      transform: translateX(2px);
     }
 
     .activity-item.info {
@@ -339,10 +346,11 @@
     .activity-time {
       font-size: 11px;
       color: var(--text-secondary);
-      margin-bottom: 6px;
+      margin-bottom: 8px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      opacity: 0.8;
     }
 
     .uptime {
@@ -625,11 +633,61 @@
         activityList.innerHTML = '<div class="empty-state">No activity yet</div>';
       } else {
         activityList.innerHTML = state.recentActivity.slice(0, 30).map(activity => {
-          const time = new Date(activity.timestamp).toLocaleTimeString();
+          const time = new Date(activity.timestamp);
+          const timeStr = time.toLocaleTimeString();
+          const dateStr = time.toLocaleDateString();
+          
+          // Format quote messages with better structure
+          let formattedMessage = activity.message;
+          if (activity.message.includes('Quote:')) {
+            // Parse quote information for better display
+            const parts = activity.message.split(' | ');
+            formattedMessage = `
+              <div style="font-weight: 600; margin-bottom: 6px; color: var(--accent-green);">📊 Quote Received</div>
+              <div style="line-height: 1.8;">
+                ${parts.map(part => {
+                  if (part.startsWith('Quote:')) {
+                    const quotePart = part.replace('Quote:', '').trim();
+                    return `<div><strong>Swap:</strong> ${quotePart}</div>`;
+                  } else if (part.startsWith('Ratio:')) {
+                    const ratio = part.replace('Ratio:', '').trim();
+                    return `<div><strong>Ratio:</strong> <span style="color: var(--accent-green);">${ratio}</span></div>`;
+                  } else if (part.startsWith('Spread:')) {
+                    const spread = part.replace('Spread:', '').trim();
+                    const spreadNum = parseFloat(spread.replace('%', ''));
+                    const spreadColor = Math.abs(spreadNum) > 0.15 ? 'var(--accent-green)' : 'var(--text-secondary)';
+                    return `<div><strong>Spread:</strong> <span style="color: ${spreadColor}; font-weight: 600;">${spread}</span></div>`;
+                  } else if (part.startsWith('Decision:')) {
+                    const decision = part.replace('Decision:', '').trim();
+                    const decisionColor = decision === 'SWAP' ? 'var(--accent-green)' : 'var(--text-secondary)';
+                    return `<div><strong>Decision:</strong> <span style="color: ${decisionColor}; font-weight: 700;">${decision}</span></div>`;
+                  }
+                  return `<div>${part}</div>`;
+                }).join('')}
+              </div>
+            `;
+          } else if (activity.message.includes('[DRY RUN]')) {
+            formattedMessage = `
+              <div style="font-weight: 600; margin-bottom: 6px; color: var(--accent-yellow);">🧪 ${activity.message.replace('[DRY RUN]', '').trim()}</div>
+            `;
+          } else if (activity.message.includes('Swap executed')) {
+            formattedMessage = `
+              <div style="font-weight: 600; margin-bottom: 6px; color: var(--accent-green);">✅ ${activity.message}</div>
+            `;
+          } else if (activity.message.includes('Swap failed') || activity.message.includes('Error')) {
+            formattedMessage = `
+              <div style="font-weight: 600; margin-bottom: 6px; color: var(--accent-red);">❌ ${activity.message}</div>
+            `;
+          } else if (activity.message.includes('Kill-switch')) {
+            formattedMessage = `
+              <div style="font-weight: 600; margin-bottom: 6px; color: var(--accent-yellow);">⚠️ ${activity.message}</div>
+            `;
+          }
+          
           return `
             <div class="activity-item ${activity.type}">
-              <div class="activity-time">${time}</div>
-              <div>${activity.message}</div>
+              <div class="activity-time">${dateStr} ${timeStr}</div>
+              <div>${formattedMessage}</div>
             </div>
           `;
         }).join('');
