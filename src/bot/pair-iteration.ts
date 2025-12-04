@@ -122,10 +122,19 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
   console.log(`[${pair}][Iteration ${iteration}] Wallet: ${(await getPayer()).publicKey.toBase58()}`);
   console.log(`[${pair}][Iteration ${iteration}] Token1 (${token1Symbol}) Mint: ${token1.mint.toBase58()}`);
   console.log(`[${pair}][Iteration ${iteration}] Token2 (${token2Symbol}) Mint: ${token2.mint.toBase58()}`);
-  const [token1Balance, token2Balance] = await Promise.all([
-    getTokenBalance(token1.mint, token1.decimals, token1Symbol),
-    getTokenBalance(token2.mint, token2.decimals, token2Symbol),
-  ]);
+  let token1Balance: number;
+  let token2Balance: number;
+  
+  try {
+    [token1Balance, token2Balance] = await Promise.all([
+      getTokenBalance(token1.mint, token1.decimals, token1Symbol),
+      getTokenBalance(token2.mint, token2.decimals, token2Symbol),
+    ]);
+  } catch (balanceError: any) {
+    const errorMsg = balanceError.message || balanceError.toString();
+    console.error(`[${pair}][Iteration ${iteration}] Balance check failed: ${errorMsg}`);
+    throw new Error(`Balance check failed for ${pair}: ${errorMsg}`);
+  }
 
   const holding = token1Balance > token2Balance ? token1Symbol : token2Symbol;
   const totalBalance = token1Balance + token2Balance;
@@ -160,17 +169,43 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     const currentToken = token1Balance >= token2Balance ? token1Symbol : token2Symbol;
     const currentBalance = currentToken === token1Symbol ? token1Balance : token2Balance;
 
+    // Validate balance before requesting quote
+    if (currentBalance <= 0) {
+      throw new Error(`Invalid balance for ${pair}: ${currentToken} balance is ${currentBalance.toFixed(8)}`);
+    }
+
     // Get quote
     const fromMint = currentToken === token1Symbol ? token1.mint : token2.mint;
     const toMint = currentToken === token1Symbol ? token2.mint : token1.mint;
     const fromDecimals = currentToken === token1Symbol ? token1.decimals : token2.decimals;
     const toDecimals = currentToken === token1Symbol ? token2.decimals : token1.decimals;
     const quoteAmountRaw = toRawAmount(currentBalance, fromDecimals);
+    
+    // Validate quote amount
+    if (quoteAmountRaw <= 0n) {
+      throw new Error(`Invalid quote amount for ${pair}: ${quoteAmountRaw.toString()} (from balance ${currentBalance.toFixed(8)} with ${fromDecimals} decimals)`);
+    }
 
     console.log(`[${pair}][Iteration ${iteration}] Calling Jupiter API for quote: ${currentToken} → ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
     console.log(`[${pair}][Iteration ${iteration}] Quote amount: ${currentBalance.toFixed(8)} ${currentToken} (${quoteAmountRaw.toString()} raw units)`);
-    const swapQuote = await getDirectQuote(fromMint, toMint, quoteAmountRaw);
-    console.log(`[${pair}][Iteration ${iteration}] Jupiter API response received`);
+    console.log(`[${pair}][Iteration ${iteration}] From Mint: ${fromMint.toBase58()}, To Mint: ${toMint.toBase58()}`);
+    
+    let swapQuote;
+    try {
+      swapQuote = await getDirectQuote(fromMint, toMint, quoteAmountRaw);
+      console.log(`[${pair}][Iteration ${iteration}] Jupiter API response received`);
+    } catch (quoteError: any) {
+      const errorMsg = quoteError.message || quoteError.toString();
+      console.error(`[${pair}][Iteration ${iteration}] Jupiter API quote failed: ${errorMsg}`);
+      console.error(`[${pair}][Iteration ${iteration}] Quote request details:`, {
+        fromMint: fromMint.toBase58(),
+        toMint: toMint.toBase58(),
+        amountRaw: quoteAmountRaw.toString(),
+        currentBalance: currentBalance.toFixed(8),
+        currentToken,
+      });
+      throw new Error(`Jupiter quote failed for ${pair}: ${errorMsg}`);
+    }
 
     // Calculate ratio and spread
     const swapInAmount = Number(swapQuote.inAmount) / 10 ** fromDecimals;

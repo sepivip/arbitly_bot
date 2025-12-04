@@ -35,6 +35,8 @@ export async function getDirectQuote(
   if (!res.ok) {
     const errorText = await res.text();
     console.error(`[Jupiter API] Request failed: ${res.status} - ${errorText}`);
+    console.error(`[Jupiter API] Request URL: ${quoteUrl}`);
+    console.error(`[Jupiter API] Input Mint: ${inputMint.toBase58()}, Output Mint: ${outputMint.toBase58()}, Amount: ${amountStr}`);
     throw new Error(`Jupiter Lite API quote failed: ${res.status} - ${errorText}`);
   }
   
