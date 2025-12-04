@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mean Reversion Bot Dashboard</title>
+  <title>Arbitly Bot - Solana Arbitrage Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -15,17 +15,18 @@
     }
 
     :root {
-      --bg-primary: #1e1e1e;
-      --bg-secondary: #2a2a2a;
-      --bg-card: #252525;
-      --text-primary: #fafafa;
-      --text-secondary: #a0a0a0;
-      --accent-green: #10b981;
-      --accent-green-dark: #059669;
-      --accent-red: #ef4444;
-      --accent-yellow: #f59e0b;
-      --border-color: #3a3a3a;
-      --shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+      --bg-primary: #0a0a0a;
+      --bg-secondary: #111111;
+      --bg-card: #151515;
+      --text-primary: #ffffff;
+      --text-secondary: #888888;
+      --accent-green: #00ff88;
+      --accent-green-dark: #00cc6a;
+      --accent-red: #ff4444;
+      --accent-yellow: #ffaa00;
+      --border-color: #222222;
+      --shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+      --glow-green: 0 0 20px rgba(0, 255, 136, 0.3);
     }
 
     body {
@@ -38,13 +39,14 @@
     }
 
     .header {
-      background: var(--bg-secondary);
+      background: linear-gradient(180deg, rgba(17, 17, 17, 0.95) 0%, rgba(10, 10, 10, 0.95) 100%);
+      backdrop-filter: blur(20px);
       border-bottom: 1px solid var(--border-color);
       padding: 20px 40px;
       position: sticky;
       top: 0;
       z-index: 100;
-      box-shadow: var(--shadow);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
     }
 
     .header-content {
@@ -57,16 +59,18 @@
 
     .logo {
       font-size: 24px;
-      font-weight: 700;
+      font-weight: 800;
       color: var(--accent-green);
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
+      letter-spacing: -0.5px;
     }
 
     .logo::before {
-      content: '🔄';
+      content: '⚡';
       font-size: 28px;
+      filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.5));
     }
 
     .status-badge {
@@ -81,9 +85,10 @@
     }
 
     .status-running {
-      background: rgba(16, 185, 129, 0.2);
+      background: rgba(0, 255, 136, 0.15);
       color: var(--accent-green);
       border: 1px solid var(--accent-green);
+      box-shadow: var(--glow-green);
     }
 
     .status-stopped {
@@ -110,13 +115,15 @@
     }
 
     .page-title h1 {
-      font-size: 42px;
-      font-weight: 800;
+      font-size: 48px;
+      font-weight: 900;
       margin-bottom: 10px;
-      background: linear-gradient(135deg, var(--accent-green) 0%, #34d399 100%);
+      background: linear-gradient(135deg, #00ff88 0%, #00cc6a 50%, #00ff88 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
+      letter-spacing: -1px;
+      text-shadow: 0 0 40px rgba(0, 255, 136, 0.5);
     }
 
     .page-title p {
@@ -145,17 +152,19 @@
     }
 
     .card {
-      background: var(--bg-card);
+      background: linear-gradient(135deg, rgba(21, 21, 21, 0.9) 0%, rgba(17, 17, 17, 0.9) 100%);
       border: 1px solid var(--border-color);
-      border-radius: 16px;
-      padding: 24px;
-      box-shadow: var(--shadow);
-      transition: transform 0.2s, box-shadow 0.2s;
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+      transition: all 0.3s ease;
+      backdrop-filter: blur(10px);
     }
 
     .card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 12px rgba(0, 0, 0, 0.4);
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6), var(--glow-green);
+      border-color: rgba(0, 255, 136, 0.3);
     }
 
     .card h2 {
@@ -172,8 +181,9 @@
       content: '';
       width: 4px;
       height: 20px;
-      background: var(--accent-green);
+      background: linear-gradient(180deg, var(--accent-green) 0%, var(--accent-green-dark) 100%);
       border-radius: 2px;
+      box-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
     }
 
     .metric {
@@ -202,10 +212,12 @@
 
     .metric-value.positive {
       color: var(--accent-green);
+      text-shadow: 0 0 10px rgba(0, 255, 136, 0.5);
     }
 
     .metric-value.negative {
       color: var(--accent-red);
+      text-shadow: 0 0 10px rgba(255, 68, 68, 0.5);
     }
 
     .holding-badge {
@@ -231,18 +243,20 @@
     }
 
     .spread-indicator {
-      font-size: 32px;
-      font-weight: 800;
+      font-size: 36px;
+      font-weight: 900;
       margin: 10px 0;
-      letter-spacing: -0.5px;
+      letter-spacing: -1px;
     }
 
     .spread-positive {
       color: var(--accent-green);
+      text-shadow: 0 0 20px rgba(0, 255, 136, 0.6);
     }
 
     .spread-negative {
       color: var(--accent-red);
+      text-shadow: 0 0 20px rgba(255, 68, 68, 0.6);
     }
 
     .spread-neutral {
@@ -428,7 +442,7 @@
   <div class="header">
     <div class="header-content">
       <div class="logo">
-        Mean Reversion Bot
+        Arbitly Bot
         <span id="statusBadge" class="status-badge status-stopped">Stopped</span>
       </div>
       <div style="display: flex; align-items: center; gap: 15px;">
@@ -440,8 +454,8 @@
 
   <div class="container">
     <div class="page-title">
-      <h1>Mean Reversion Tracker</h1>
-      <p>Monitor real-time arbitrage opportunities for BTC (cbBTC/WBTC) and TSLA (TSLAx/TSLAr) pairs on Solana</p>
+      <h1>Arbitly Bot</h1>
+      <p>Real-time arbitrage opportunities for BTC (cbBTC/WBTC) and TSLA (TSLAx/TSLAr) pairs on Solana</p>
     </div>
 
     <!-- Trading Pairs -->
