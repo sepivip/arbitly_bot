@@ -13,8 +13,11 @@ async function checkTslaBalance() {
   
   const connection = await getConnection();
   const payer = await getPayer();
+  const walletAddress = payer.publicKey.toBase58();
   
-  console.log(`Wallet: ${payer.publicKey.toBase58()}\n`);
+  console.log(`\nWallet: ${walletAddress}`);
+  console.log(`Solscan: https://solscan.io/account/${walletAddress}`);
+  console.log(`Solana Explorer: https://explorer.solana.com/address/${walletAddress}\n`);
 
   // Check TSLAx
   console.log("TSLAx Token:");
