@@ -248,8 +248,38 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
     // Get quote
     const fromMint = currentToken === token1Symbol ? token1.mint : token2.mint;
     const toMint = currentToken === token1Symbol ? token2.mint : token1.mint;
-    const fromDecimals = currentToken === token1Symbol ? token1.decimals : token2.decimals;
-    const toDecimals = currentToken === token1Symbol ? token2.decimals : token1.decimals;
+    
+    // Get actual decimals from mint (not config) to ensure correct calculations
+    const connection = await getConnection();
+    let fromDecimals: number;
+    let toDecimals: number;
+    
+    // Determine which program ID to use for each mint (TSLA tokens are Token-2022)
+    const fromMintProgramId = (currentToken === token1Symbol && token1Symbol === 'TSLAx') || (currentToken === token2Symbol && token2Symbol === 'TSLAr') 
+      ? TOKEN_2022_PROGRAM_ID 
+      : TOKEN_PROGRAM_ID;
+    const toMintProgramId = (currentToken === token1Symbol && token2Symbol === 'TSLAr') || (currentToken === token2Symbol && token1Symbol === 'TSLAx')
+      ? TOKEN_2022_PROGRAM_ID
+      : TOKEN_PROGRAM_ID;
+    
+    try {
+      const fromMintInfo = await getMint(connection, fromMint, undefined, fromMintProgramId);
+      fromDecimals = fromMintInfo.decimals;
+      console.log(`[${pair}][Iteration ${iteration}] From mint (${currentToken}) decimals (actual): ${fromDecimals} (config had ${currentToken === token1Symbol ? token1.decimals : token2.decimals})`);
+    } catch (e) {
+      fromDecimals = currentToken === token1Symbol ? token1.decimals : token2.decimals;
+      console.log(`[${pair}][Iteration ${iteration}] Could not fetch fromMint decimals, using config: ${fromDecimals}`);
+    }
+    try {
+      const toMintInfo = await getMint(connection, toMint, undefined, toMintProgramId);
+      toDecimals = toMintInfo.decimals;
+      const toTokenSymbol = currentToken === token1Symbol ? token2Symbol : token1Symbol;
+      console.log(`[${pair}][Iteration ${iteration}] To mint (${toTokenSymbol}) decimals (actual): ${toDecimals} (config had ${currentToken === token1Symbol ? token2.decimals : token1.decimals})`);
+    } catch (e) {
+      toDecimals = currentToken === token1Symbol ? token2.decimals : token1.decimals;
+      console.log(`[${pair}][Iteration ${iteration}] Could not fetch toMint decimals, using config: ${toDecimals}`);
+    }
+    
     const quoteAmountRaw = toRawAmount(currentBalance, fromDecimals);
     
     // Validate quote amount
