@@ -55,8 +55,8 @@ export async function storeTrade(trade: TradeData): Promise<void> {
 export async function getRecentTrades(limit: number = 50) {
   try {
     const { sql } = await import('./client');
-    // Use template literal as shown in Neon Netlify Functions guide
-    const rows = await sql(`SELECT * FROM trades ORDER BY timestamp DESC LIMIT ${limit};`);
+    // Use template tag function (not function call) as shown in Neon Netlify Functions guide
+    const rows = await sql`SELECT * FROM trades ORDER BY timestamp DESC LIMIT ${limit}`;
     
     return rows.map((trade: any) => ({
       timestamp: new Date(trade.timestamp).toISOString(),
@@ -90,8 +90,8 @@ export async function storeActivity(activity: ActivityData): Promise<void> {
 export async function getRecentActivities(limit: number = 100) {
   try {
     const { sql } = await import('./client');
-    // Use template literal as shown in Neon Netlify Functions guide
-    const rows = await sql(`SELECT * FROM activities ORDER BY timestamp DESC LIMIT ${limit};`);
+    // Use template tag function (not function call) as shown in Neon Netlify Functions guide
+    const rows = await sql`SELECT * FROM activities ORDER BY timestamp DESC LIMIT ${limit}`;
     
     return rows.map((activity: any) => ({
       timestamp: new Date(activity.timestamp).toISOString(),
@@ -165,7 +165,8 @@ export async function getBotState(): Promise<BotStateData | null> {
     // Use raw SQL query as recommended in Neon Netlify Functions guide
     // https://neon.com/docs/guides/netlify-functions
     const { sql } = await import('./client');
-    const rows = await sql('SELECT * FROM bot_state LIMIT 1;');
+    // Use template tag function (not function call)
+    const rows = await sql`SELECT * FROM bot_state LIMIT 1`;
     
     if (!rows || rows.length === 0) {
       return null;

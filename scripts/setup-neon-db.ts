@@ -65,8 +65,16 @@ async function setupDatabase() {
   try {
     console.log('🚀 Setting up Neon database schema...');
     
-    // Execute schema creation
-    await sql(schemaSQL);
+    // Execute schema creation - split into individual statements
+    // Neon template tag function works with template literals
+    const statements = schemaSQL.split(';').filter(s => s.trim().length > 0);
+    
+    for (const statement of statements) {
+      if (statement.trim()) {
+        // Use template tag function
+        await sql`${statement}`;
+      }
+    }
     
     console.log('✅ Database schema created successfully!');
     console.log('📊 Tables created:');
