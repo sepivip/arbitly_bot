@@ -429,73 +429,11 @@
   <div class="container">
     <div class="page-title">
       <h1>Mean Reversion Tracker</h1>
-      <p>Monitor real-time arbitrage opportunities between cbBTC and WBTC on Solana</p>
+      <p>Monitor real-time arbitrage opportunities for BTC (cbBTC/WBTC) and TSLA (TSLAx/TSLAr) pairs on Solana</p>
     </div>
 
-    <div class="grid">
-      <!-- Current Status -->
-      <div class="card">
-        <h2>📊 Current Status</h2>
-        <div class="metric">
-          <span class="metric-label">Iteration</span>
-          <span class="metric-value" id="iteration">0</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Holding</span>
-          <span id="holding" class="holding-badge">--</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Action</span>
-          <span class="metric-value" id="action">--</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Errors</span>
-          <span class="metric-value" id="errors">0</span>
-        </div>
-      </div>
-
-      <!-- Balances -->
-      <div class="card">
-        <h2>💰 Balances</h2>
-        <div class="metric">
-          <span class="metric-label">🟡 cbBTC</span>
-          <span class="metric-value" id="cbBalance">0.00000000</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">🟠 WBTC</span>
-          <span class="metric-value" id="wbBalance">0.00000000</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Total BTC</span>
-          <span class="metric-value" id="totalBtc">0.00000000</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Initial BTC</span>
-          <span class="metric-value" id="initialBtc">0.00000000</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Gain/Loss</span>
-          <span class="metric-value" id="gainLoss">+0.00000000</span>
-        </div>
-      </div>
-
-      <!-- Price Info -->
-      <div class="card">
-        <h2>📈 Price Information</h2>
-        <div class="metric">
-          <span class="metric-label">Ratio (WBTC/cbBTC)</span>
-          <span class="metric-value" id="ratio">1.000000</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Spread</span>
-          <span class="spread-indicator" id="spread">0.00%</span>
-        </div>
-        <div class="metric">
-          <span class="metric-label">Last Update</span>
-          <span class="metric-value" id="lastUpdate" style="font-size: 14px;">--</span>
-        </div>
-      </div>
-    </div>
+    <!-- Trading Pairs -->
+    <div id="pairsContainer"></div>
 
     <div class="grid">
       <!-- Recent Trades -->
@@ -543,19 +481,28 @@
       }
     }
 
-    function updateUI(state) {
-      console.log('Updating UI with state:', state);
+    function updateUI(data) {
+      console.log('Updating UI with data:', data);
+      
+      const pairs = data.pairs || {};
+      const pairsContainer = document.getElementById('pairsContainer');
+      
+      // Determine overall status
+      const allStatuses = Object.values(pairs).map(p => p.status);
+      const overallStatus = allStatuses.includes('running') ? 'running' : 
+                           allStatuses.includes('error') ? 'error' : 'stopped';
       
       // Status badge
       const statusBadge = document.getElementById('statusBadge');
-      statusBadge.textContent = state.status.charAt(0).toUpperCase() + state.status.slice(1);
-      statusBadge.className = `status-badge status-${state.status}`;
+      statusBadge.textContent = overallStatus.charAt(0).toUpperCase() + overallStatus.slice(1);
+      statusBadge.className = `status-badge status-${overallStatus}`;
 
-      // Uptime
+      // Uptime (use earliest start time)
       const uptime = document.getElementById('uptime');
-      if (state.status === 'running' && state.startTime) {
-        const startTime = new Date(state.startTime);
-        const seconds = Math.floor((Date.now() - startTime.getTime()) / 1000);
+      const startTimes = Object.values(pairs).filter(p => p.startTime).map(p => new Date(p.startTime));
+      if (startTimes.length > 0 && overallStatus === 'running') {
+        const earliestStart = new Date(Math.min(...startTimes.map(d => d.getTime())));
+        const seconds = Math.floor((Date.now() - earliestStart.getTime()) / 1000);
         const hours = Math.floor(seconds / 3600);
         const minutes = Math.floor((seconds % 3600) / 60);
         const secs = seconds % 60;
@@ -564,63 +511,132 @@
         uptime.textContent = 'Uptime: --';
       }
 
-      // Current status
-      document.getElementById('iteration').textContent = state.iteration || 0;
-      const holdingEl = document.getElementById('holding');
-      holdingEl.textContent = state.holding || '--';
-      if (state.holding) {
-        holdingEl.className = `holding-badge holding-${state.holding.toLowerCase()}`;
-      }
-      document.getElementById('action').textContent = state.action || '--';
-      document.getElementById('errors').textContent = state.consecutiveErrors || 0;
-
-      // Balances
-      document.getElementById('cbBalance').textContent = (state.cbBalance || 0).toFixed(8);
-      document.getElementById('wbBalance').textContent = (state.wbBalance || 0).toFixed(8);
-      document.getElementById('totalBtc').textContent = (state.totalBtc || 0).toFixed(8);
-      document.getElementById('initialBtc').textContent = (state.initialBtc || 0).toFixed(8);
+      // Render pairs
+      const pairConfigs = {
+        BTC: { name: 'BTC Pair', token1: 'cbBTC', token2: 'WBTC', icon1: '🟡', icon2: '🟠' },
+        TSLA: { name: 'TSLA Pair', token1: 'TSLAx', token2: 'TSLAr', icon1: '🔵', icon2: '🔴' }
+      };
       
-      const gainLoss = (state.totalBtc || 0) - (state.initialBtc || 0);
-      const gainLossEl = document.getElementById('gainLoss');
-      gainLossEl.textContent = (gainLoss >= 0 ? '+' : '') + gainLoss.toFixed(8);
-      gainLossEl.className = `metric-value ${gainLoss >= 0 ? 'positive' : 'negative'}`;
+      pairsContainer.innerHTML = Object.keys(pairConfigs).map(pairKey => {
+        const pairConfig = pairConfigs[pairKey];
+        const pair = pairs[pairKey] || {
+          status: 'stopped',
+          iteration: 0,
+          holding: pairConfig.token1,
+          token1Balance: 0,
+          token2Balance: 0,
+          totalBalance: 0,
+          initialBalance: 0,
+          ratio: 1.0,
+          spread: 0,
+          action: 'HOLD',
+          consecutiveErrors: 0,
+          lastUpdate: new Date().toISOString()
+        };
+        
+        const gainLoss = (pair.totalBalance || 0) - (pair.initialBalance || 0);
+        const spreadPercent = ((pair.spread || 0) * 100).toFixed(4);
+        const spreadClass = (pair.spread || 0) > 0.0015 ? 'spread-positive' : 
+                           (pair.spread || 0) < -0.0015 ? 'spread-negative' : 
+                           'spread-neutral';
+        
+        return `
+          <div class="pair-section">
+            <h2 style="margin-bottom: 20px; font-size: 20px; color: var(--text-primary);">
+              ${pairConfig.name} 
+              <span class="status-badge status-${pair.status}" style="margin-left: 10px; font-size: 12px;">
+                ${pair.status.charAt(0).toUpperCase() + pair.status.slice(1)}
+              </span>
+            </h2>
+            <div class="grid">
+              <!-- Current Status -->
+              <div class="card">
+                <h2>📊 Current Status</h2>
+                <div class="metric">
+                  <span class="metric-label">Iteration</span>
+                  <span class="metric-value">${pair.iteration || 0}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Holding</span>
+                  <span class="holding-badge holding-${(pair.holding || pairConfig.token1).toLowerCase()}">${pair.holding || pairConfig.token1}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Action</span>
+                  <span class="metric-value">${pair.action || '--'}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Errors</span>
+                  <span class="metric-value">${pair.consecutiveErrors || 0}</span>
+                </div>
+              </div>
 
-      // Price info
-      document.getElementById('ratio').textContent = (state.ratio || 1.0).toFixed(6);
-      const spreadPercent = ((state.spread || 0) * 100).toFixed(4);
-      const spreadEl = document.getElementById('spread');
-      spreadEl.textContent = ((state.spread || 0) >= 0 ? '+' : '') + spreadPercent + '%';
-      spreadEl.className = `spread-indicator ${
-        (state.spread || 0) > 0.0015 ? 'spread-positive' : 
-        (state.spread || 0) < -0.0015 ? 'spread-negative' : 
-        'spread-neutral'
-      }`;
+              <!-- Balances -->
+              <div class="card">
+                <h2>💰 Balances</h2>
+                <div class="metric">
+                  <span class="metric-label">${pairConfig.icon1} ${pairConfig.token1}</span>
+                  <span class="metric-value">${(pair.token1Balance || 0).toFixed(8)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">${pairConfig.icon2} ${pairConfig.token2}</span>
+                  <span class="metric-value">${(pair.token2Balance || 0).toFixed(8)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Total</span>
+                  <span class="metric-value">${(pair.totalBalance || 0).toFixed(8)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Initial</span>
+                  <span class="metric-value">${(pair.initialBalance || 0).toFixed(8)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Gain/Loss</span>
+                  <span class="metric-value ${gainLoss >= 0 ? 'positive' : 'negative'}">${(gainLoss >= 0 ? '+' : '') + gainLoss.toFixed(8)}</span>
+                </div>
+              </div>
 
-      if (state.lastUpdate) {
-        const lastUpdate = new Date(state.lastUpdate);
-        document.getElementById('lastUpdate').textContent = lastUpdate.toLocaleTimeString();
-      }
+              <!-- Price Info -->
+              <div class="card">
+                <h2>📈 Price Information</h2>
+                <div class="metric">
+                  <span class="metric-label">Ratio (${pairConfig.token2}/${pairConfig.token1})</span>
+                  <span class="metric-value">${(pair.ratio || 1.0).toFixed(6)}</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Spread</span>
+                  <span class="spread-indicator ${spreadClass}">${((pair.spread || 0) >= 0 ? '+' : '') + spreadPercent}%</span>
+                </div>
+                <div class="metric">
+                  <span class="metric-label">Last Update</span>
+                  <span class="metric-value" style="font-size: 14px;">${pair.lastUpdate ? new Date(pair.lastUpdate).toLocaleTimeString() : '--'}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
 
       // Recent trades
       const tradesList = document.getElementById('tradesList');
-      if (!state.recentTrades || state.recentTrades.length === 0) {
+      if (!data.recentTrades || data.recentTrades.length === 0) {
         tradesList.innerHTML = '<div class="empty-state">No trades yet</div>';
       } else {
-        tradesList.innerHTML = state.recentTrades.slice(0, 20).map(trade => {
+        tradesList.innerHTML = data.recentTrades.slice(0, 20).map(trade => {
           const time = new Date(trade.timestamp).toLocaleString();
           const gainClass = trade.gain >= 0 ? 'success' : 'error';
           const signatureLink = trade.signature 
             ? `<a href="https://solscan.io/tx/${trade.signature}" target="_blank" class="link">View TX →</a>`
             : '';
+          const pairLabel = trade.pair ? `[${trade.pair}] ` : '';
           return `
             <div class="trade-item ${gainClass}">
               <div class="trade-header">
-                <span class="trade-time">${time}</span>
+                <span class="trade-time">${pairLabel}${time}</span>
                 ${signatureLink}
               </div>
               <div class="trade-details">
                 ${trade.type}: ${trade.amount.toFixed(8)} ${trade.from} → ${trade.to}<br>
-                Gain: <strong>${trade.gain >= 0 ? '+' : ''}${trade.gain.toFixed(8)} BTC</strong>
+                Gain: <strong>${trade.gain >= 0 ? '+' : ''}${trade.gain.toFixed(8)}</strong>
               </div>
             </div>
           `;
@@ -629,10 +645,10 @@
 
       // Activity log
       const activityList = document.getElementById('activityList');
-      if (!state.recentActivity || state.recentActivity.length === 0) {
+      if (!data.recentActivity || data.recentActivity.length === 0) {
         activityList.innerHTML = '<div class="empty-state">No activity yet</div>';
       } else {
-        activityList.innerHTML = state.recentActivity.slice(0, 30).map(activity => {
+        activityList.innerHTML = data.recentActivity.slice(0, 30).map(activity => {
           const time = new Date(activity.timestamp);
           const timeStr = time.toLocaleTimeString();
           const dateStr = time.toLocaleDateString();

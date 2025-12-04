@@ -6,6 +6,7 @@ import { db, schema } from './client';
 import { eq, desc } from 'drizzle-orm';
 
 export interface TradeData {
+  pair: string; // 'BTC' or 'TSLA'
   type: string;
   from: string;
   to: string;
@@ -20,14 +21,15 @@ export interface ActivityData {
 }
 
 export interface BotStateData {
+  pair: string; // 'BTC' or 'TSLA'
   status: 'running' | 'stopped' | 'error';
   startTime: Date;
   iteration: number;
-  holding: 'CBBTC' | 'WBTC';
-  cbBalance: number;
-  wbBalance: number;
-  totalBtc: number;
-  initialBtc: number;
+  holding: string; // 'CBBTC', 'WBTC', 'TSLAx', 'TSLAr'
+  token1Balance: number; // cbBTC or TSLAx
+  token2Balance: number; // WBTC or TSLAr
+  totalBalance: number;
+  initialBalance: number;
   ratio: number;
   spread: number;
   action: string;
@@ -39,6 +41,7 @@ export interface BotStateData {
  */
 export async function storeTrade(trade: TradeData): Promise<void> {
   await db.insert(schema.trades).values({
+    pair: trade.pair,
     type: trade.type,
     from: trade.from,
     to: trade.to,
@@ -52,13 +55,19 @@ export async function storeTrade(trade: TradeData): Promise<void> {
  * Get recent trades (last N)
  * Uses raw SQL for reliability
  */
-export async function getRecentTrades(limit: number = 50) {
+export async function getRecentTrades(limit: number = 50, pair?: string) {
   try {
     const { sql } = await import('./client');
     // Use template tag function (not function call) as shown in Neon Netlify Functions guide
-    const rows = await sql`SELECT * FROM trades ORDER BY timestamp DESC LIMIT ${limit}`;
+    let rows;
+    if (pair) {
+      rows = await sql`SELECT * FROM trades WHERE pair = ${pair} ORDER BY timestamp DESC LIMIT ${limit}`;
+    } else {
+      rows = await sql`SELECT * FROM trades ORDER BY timestamp DESC LIMIT ${limit}`;
+    }
     
     return rows.map((trade: any) => ({
+      pair: trade.pair || 'BTC',
       timestamp: new Date(trade.timestamp).toISOString(),
       type: trade.type,
       from: trade.from,
@@ -109,46 +118,36 @@ export async function getRecentActivities(limit: number = 100) {
  */
 export async function updateBotState(state: BotStateData): Promise<void> {
   try {
-    const existing = await db.select().from(schema.botState).limit(1);
+    const { sql } = await import('./client');
+    // Check if state exists for this pair
+    const existing = await sql`SELECT * FROM bot_state WHERE pair = ${state.pair} LIMIT 1`;
     
     if (existing.length > 0) {
-    // Update existing state
-    await db
-      .update(schema.botState)
-      .set({
-        status: state.status,
-        startTime: state.startTime,
-        iteration: state.iteration.toString(),
-        holding: state.holding,
-        cbBalance: state.cbBalance.toString(),
-        wbBalance: state.wbBalance.toString(),
-        totalBtc: state.totalBtc.toString(),
-        initialBtc: state.initialBtc.toString(),
-        ratio: state.ratio.toString(),
-        spread: state.spread.toString(),
-        action: state.action,
-        consecutiveErrors: state.consecutiveErrors.toString(),
-        lastUpdate: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.botState.id, existing[0].id));
-  } else {
-    // Create new state
-    await db.insert(schema.botState).values({
-      status: state.status,
-      startTime: state.startTime,
-      iteration: state.iteration.toString(),
-      holding: state.holding,
-      cbBalance: state.cbBalance.toString(),
-      wbBalance: state.wbBalance.toString(),
-      totalBtc: state.totalBtc.toString(),
-      initialBtc: state.initialBtc.toString(),
-      ratio: state.ratio.toString(),
-      spread: state.spread.toString(),
-      action: state.action,
-      consecutiveErrors: state.consecutiveErrors.toString(),
-      lastUpdate: new Date(),
-    });
+      // Update existing state
+      await sql`
+        UPDATE bot_state SET
+          status = ${state.status},
+          start_time = ${state.startTime.toISOString()},
+          iteration = ${state.iteration.toString()},
+          holding = ${state.holding},
+          token1_balance = ${state.token1Balance.toString()},
+          token2_balance = ${state.token2Balance.toString()},
+          total_balance = ${state.totalBalance.toString()},
+          initial_balance = ${state.initialBalance.toString()},
+          ratio = ${state.ratio.toString()},
+          spread = ${state.spread.toString()},
+          action = ${state.action},
+          consecutive_errors = ${state.consecutiveErrors.toString()},
+          last_update = NOW(),
+          updated_at = NOW()
+        WHERE pair = ${state.pair}
+      `;
+    } else {
+      // Create new state
+      await sql`
+        INSERT INTO bot_state (pair, status, start_time, iteration, holding, token1_balance, token2_balance, total_balance, initial_balance, ratio, spread, action, consecutive_errors, last_update, updated_at)
+        VALUES (${state.pair}, ${state.status}, ${state.startTime.toISOString()}, ${state.iteration.toString()}, ${state.holding}, ${state.token1Balance.toString()}, ${state.token2Balance.toString()}, ${state.totalBalance.toString()}, ${state.initialBalance.toString()}, ${state.ratio.toString()}, ${state.spread.toString()}, ${state.action}, ${state.consecutiveErrors.toString()}, NOW(), NOW())
+      `;
     }
   } catch (error: any) {
     console.error('Error updating bot state:', error);
@@ -160,13 +159,15 @@ export async function updateBotState(state: BotStateData): Promise<void> {
  * Get current bot state
  * Uses raw SQL for reliability (following Neon Netlify Functions guide)
  */
-export async function getBotState(): Promise<BotStateData | null> {
+export async function getBotState(pair?: string): Promise<BotStateData | null> {
   try {
-    // Use raw SQL query as recommended in Neon Netlify Functions guide
-    // https://neon.com/docs/guides/netlify-functions
     const { sql } = await import('./client');
-    // Use template tag function (not function call)
-    const rows = await sql`SELECT * FROM bot_state LIMIT 1`;
+    let rows;
+    if (pair) {
+      rows = await sql`SELECT * FROM bot_state WHERE pair = ${pair} LIMIT 1`;
+    } else {
+      rows = await sql`SELECT * FROM bot_state ORDER BY last_update DESC LIMIT 1`;
+    }
     
     if (!rows || rows.length === 0) {
       return null;
@@ -174,14 +175,15 @@ export async function getBotState(): Promise<BotStateData | null> {
 
     const state = rows[0];
     return {
+      pair: state.pair || 'BTC',
       status: state.status as 'running' | 'stopped' | 'error',
       startTime: new Date(state.start_time),
       iteration: parseFloat(state.iteration),
-      holding: state.holding as 'CBBTC' | 'WBTC',
-      cbBalance: parseFloat(state.cb_balance),
-      wbBalance: parseFloat(state.wb_balance),
-      totalBtc: parseFloat(state.total_btc),
-      initialBtc: parseFloat(state.initial_btc),
+      holding: state.holding,
+      token1Balance: parseFloat(state.token1_balance || state.cb_balance || 0),
+      token2Balance: parseFloat(state.token2_balance || state.wb_balance || 0),
+      totalBalance: parseFloat(state.total_balance || state.total_btc || 0),
+      initialBalance: parseFloat(state.initial_balance || state.initial_btc || 0),
       ratio: parseFloat(state.ratio),
       spread: parseFloat(state.spread),
       action: state.action,
@@ -189,8 +191,33 @@ export async function getBotState(): Promise<BotStateData | null> {
     };
   } catch (error: any) {
     console.error('Error getting bot state:', error.message || error);
-    // Return null on error to allow API to return default state
     return null;
+  }
+}
+
+export async function getAllBotStates(): Promise<BotStateData[]> {
+  try {
+    const { sql } = await import('./client');
+    const rows = await sql`SELECT * FROM bot_state ORDER BY pair, last_update DESC`;
+    
+    return rows.map((state: any) => ({
+      pair: state.pair || 'BTC',
+      status: state.status as 'running' | 'stopped' | 'error',
+      startTime: new Date(state.start_time),
+      iteration: parseFloat(state.iteration),
+      holding: state.holding,
+      token1Balance: parseFloat(state.token1_balance || state.cb_balance || 0),
+      token2Balance: parseFloat(state.token2_balance || state.wb_balance || 0),
+      totalBalance: parseFloat(state.total_balance || state.total_btc || 0),
+      initialBalance: parseFloat(state.initial_balance || state.initial_btc || 0),
+      ratio: parseFloat(state.ratio),
+      spread: parseFloat(state.spread),
+      action: state.action,
+      consecutiveErrors: parseFloat(state.consecutive_errors),
+    }));
+  } catch (error: any) {
+    console.error('Error getting all bot states:', error.message || error);
+    return [];
   }
 }
 

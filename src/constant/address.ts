@@ -26,6 +26,16 @@ const TOKENS = {
         mint: new PublicKey("5XZw2LKTyrfvfiskJ78AMpackRjPcyCif1WhUsPDuVqQ"),
         decimals: 8,
     },
+    TSLAX: {
+        symbol: "TSLAx",
+        mint: new PublicKey("XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB"),
+        decimals: 8,
+    },
+    TSLAR: {
+        symbol: "TSLAr",
+        mint: new PublicKey("FJug3z58gssSTDhVNkTse5fP8GRZzuidf9SRtfB2RhDe"),
+        decimals: 8,
+    },
 }
 
 export {

@@ -7,9 +7,10 @@ import { pgTable, text, numeric, timestamp, boolean, serial } from 'drizzle-orm/
 export const trades = pgTable('trades', {
   id: serial('id').primaryKey(),
   timestamp: timestamp('timestamp').defaultNow().notNull(),
+  pair: text('pair').notNull(), // 'BTC' or 'TSLA'
   type: text('type').notNull(), // 'SWAP', 'DRY_RUN_SWAP'
-  from: text('from').notNull(), // 'CBBTC' or 'WBTC'
-  to: text('to').notNull(), // 'CBBTC' or 'WBTC'
+  from: text('from').notNull(), // 'CBBTC', 'WBTC', 'TSLAx', 'TSLAr'
+  to: text('to').notNull(), // 'CBBTC', 'WBTC', 'TSLAx', 'TSLAr'
   amount: numeric('amount', { precision: 20, scale: 8 }).notNull(),
   gain: numeric('gain', { precision: 20, scale: 8 }).notNull(),
   signature: text('signature'), // Transaction signature
@@ -26,14 +27,15 @@ export const activities = pgTable('activities', {
 
 export const botState = pgTable('bot_state', {
   id: serial('id').primaryKey(),
+  pair: text('pair').notNull(), // 'BTC' or 'TSLA'
   status: text('status').notNull(), // 'running', 'stopped', 'error'
   startTime: timestamp('start_time').notNull(),
   iteration: numeric('iteration').notNull(),
-  holding: text('holding').notNull(), // 'CBBTC' or 'WBTC'
-  cbBalance: numeric('cb_balance', { precision: 20, scale: 8 }).notNull(),
-  wbBalance: numeric('wb_balance', { precision: 20, scale: 8 }).notNull(),
-  totalBtc: numeric('total_btc', { precision: 20, scale: 8 }).notNull(),
-  initialBtc: numeric('initial_btc', { precision: 20, scale: 8 }).notNull(),
+  holding: text('holding').notNull(), // 'CBBTC', 'WBTC', 'TSLAx', 'TSLAr'
+  token1Balance: numeric('token1_balance', { precision: 20, scale: 8 }).notNull(), // cbBTC or TSLAx
+  token2Balance: numeric('token2_balance', { precision: 20, scale: 8 }).notNull(), // WBTC or TSLAr
+  totalBalance: numeric('total_balance', { precision: 20, scale: 8 }).notNull(),
+  initialBalance: numeric('initial_balance', { precision: 20, scale: 8 }).notNull(),
   ratio: numeric('ratio', { precision: 20, scale: 10 }).notNull(),
   spread: numeric('spread', { precision: 20, scale: 10 }).notNull(),
   action: text('action').notNull(),

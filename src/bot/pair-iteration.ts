@@ -1,0 +1,270 @@
+/**
+ * Generic bot iteration for any trading pair
+ */
+
+import { PublicKey } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync, getAccount } from "@solana/spl-token";
+import { getConnection, getPayer } from "../config/program";
+import { getDirectQuote } from "../strategy/priceService";
+import { decideAction } from "../strategy/meanReversion";
+import { loadMeanReversionConfig } from "../config/meanReversion";
+import * as dbService from "../db/service";
+import { PairConfig } from "./pair-config";
+
+const DRY_RUN = process.env.DRY_RUN === "true" || process.env.DRY_RUN === "1";
+const config = loadMeanReversionConfig();
+
+/**
+ * Get token balance in human-readable units
+ */
+async function getTokenBalance(mint: PublicKey, decimals: number): Promise<number> {
+  const connection = await getConnection();
+  const payer = await getPayer();
+  try {
+    const ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
+    const accountInfo = await getAccount(connection, ata);
+    return Number(accountInfo.amount) / 10 ** decimals;
+  } catch (error: any) {
+    const errorMsg = error.message || error.toString();
+    if (
+      errorMsg.includes("could not find account") ||
+      errorMsg.includes("TokenAccountNotFoundError") ||
+      errorMsg.includes("Invalid param: could not find account")
+    ) {
+      return 0;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Convert amount to raw units
+ */
+function toRawAmount(amount: number, decimals: number): bigint {
+  return BigInt(Math.round(amount * 10 ** decimals));
+}
+
+/**
+ * Run a single iteration for a specific trading pair
+ */
+export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
+  const { pair, token1, token2, token1Symbol, token2Symbol } = pairConfig;
+  
+  // Get or initialize state for this pair
+  let state = await dbService.getBotState(pair);
+  let iteration = state ? state.iteration + 1 : 1;
+  let consecutiveErrors = state ? state.consecutiveErrors : 0;
+
+  // Get current balances
+  console.log(`[${pair}][Iteration ${iteration}] Checking balances...`);
+  const [token1Balance, token2Balance] = await Promise.all([
+    getTokenBalance(token1.mint, token1.decimals),
+    getTokenBalance(token2.mint, token2.decimals),
+  ]);
+
+  const holding = token1Balance > token2Balance ? token1Symbol : token2Symbol;
+  const totalBalance = token1Balance + token2Balance;
+  
+  console.log(`[${pair}][Iteration ${iteration}] Balances - ${token1Symbol}: ${token1Balance.toFixed(8)}, ${token2Symbol}: ${token2Balance.toFixed(8)}, Total: ${totalBalance.toFixed(8)}`);
+
+  // Initialize if first run
+  if (!state) {
+    if (totalBalance < config.minTradeBtc) {
+      await dbService.storeActivity({
+        message: `[${pair}] Insufficient balance: ${totalBalance.toFixed(8)} < ${config.minTradeBtc}`,
+        type: "warning",
+      });
+      return;
+    }
+    await dbService.storeActivity({
+      message: `[${pair}] Bot started`,
+      type: "info",
+    });
+  }
+
+  const initialBalance = state?.initialBalance || totalBalance;
+
+  try {
+    consecutiveErrors = 0; // Reset on success
+
+    if (token1Balance === 0 && token2Balance === 0) {
+      throw new Error(`No ${pair} balance found`);
+    }
+
+    // Determine current token
+    const currentToken = token1Balance >= token2Balance ? token1Symbol : token2Symbol;
+    const currentBalance = currentToken === token1Symbol ? token1Balance : token2Balance;
+
+    // Get quote
+    const fromMint = currentToken === token1Symbol ? token1.mint : token2.mint;
+    const toMint = currentToken === token1Symbol ? token2.mint : token1.mint;
+    const fromDecimals = currentToken === token1Symbol ? token1.decimals : token2.decimals;
+    const toDecimals = currentToken === token1Symbol ? token2.decimals : token1.decimals;
+    const quoteAmountRaw = toRawAmount(currentBalance, fromDecimals);
+
+    console.log(`[${pair}][Iteration ${iteration}] Calling Jupiter API for quote: ${currentToken} → ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
+    console.log(`[${pair}][Iteration ${iteration}] Quote amount: ${currentBalance.toFixed(8)} ${currentToken} (${quoteAmountRaw.toString()} raw units)`);
+    const swapQuote = await getDirectQuote(fromMint, toMint, quoteAmountRaw);
+    console.log(`[${pair}][Iteration ${iteration}] Jupiter API response received`);
+
+    // Calculate ratio and spread
+    const swapInAmount = Number(swapQuote.inAmount) / 10 ** fromDecimals;
+    const swapOutAmount = Number(swapQuote.outAmount) / 10 ** toDecimals;
+
+    console.log(`[${pair}][Iteration ${iteration}] Quote result: ${swapInAmount.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
+
+    let actualRatio: number;
+    if (currentToken === token1Symbol) {
+      actualRatio = swapOutAmount / swapInAmount;
+    } else {
+      actualRatio = swapInAmount / swapOutAmount;
+    }
+
+    const actualSpread = Math.abs(actualRatio - 1);
+    console.log(`[${pair}][Iteration ${iteration}] Calculated ratio: ${actualRatio.toFixed(6)} (${token2Symbol}/${token1Symbol})`);
+    console.log(`[${pair}][Iteration ${iteration}] Spread: ${(actualSpread * 100).toFixed(4)}%`);
+    
+    // Use a simple holding type for decideAction (it only checks ratio thresholds)
+    const action = decideAction(actualRatio, currentToken === token1Symbol ? "CBBTC" : "WBTC", config);
+    console.log(`[${pair}][Iteration ${iteration}] Decision: ${action.type}${action.type === "SWAP" ? ` (threshold: ${(config.swapThreshold * 100).toFixed(4)}%)` : ""}`);
+
+    // Log quote information to activity log
+    await dbService.storeActivity({
+      message: `[${pair}] Quote: ${swapInAmount.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol} | Ratio: ${actualRatio.toFixed(6)} | Spread: ${(actualSpread * 100).toFixed(4)}% | Decision: ${action.type}`,
+      type: "info",
+    });
+
+    // Update state in database
+    await dbService.updateBotState({
+      pair,
+      status: "running",
+      startTime: state?.startTime || new Date(),
+      iteration,
+      holding: currentToken,
+      token1Balance,
+      token2Balance,
+      totalBalance,
+      initialBalance,
+      ratio: actualRatio,
+      spread: actualRatio - 1,
+      action: action.type,
+      consecutiveErrors: 0,
+    });
+
+    // Check kill-switch
+    if (actualSpread > config.extremeSpreadThreshold) {
+      await dbService.storeActivity({
+        message: `[${pair}] Kill-switch: Extreme spread detected (${(actualSpread * 100).toFixed(2)}%)`,
+        type: "warning",
+      });
+      return;
+    }
+
+    if (action.type === "HOLD") {
+      console.log(`[${pair}][Iteration ${iteration}] Holding - spread ${(actualSpread * 100).toFixed(4)}% below swap threshold ${(config.swapThreshold * 100).toFixed(4)}%`);
+      return;
+    }
+
+    const amountToTrade = currentBalance;
+    if (amountToTrade < config.minTradeBtc) {
+      await dbService.storeActivity({
+        message: `[${pair}] Trade amount (${amountToTrade.toFixed(8)}) below minimum`,
+        type: "warning",
+      });
+      return;
+    }
+
+    // Execute swap
+    if (DRY_RUN) {
+      const gain = swapOutAmount - swapInAmount;
+      console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Would execute swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
+      console.log(`[${pair}][Iteration ${iteration}] [DRY RUN] Estimated gain: ${gain >= 0 ? '+' : ''}${gain.toFixed(8)}`);
+      await dbService.storeTrade({
+        pair,
+        type: "DRY_RUN_SWAP",
+        from: currentToken,
+        to: currentToken === token1Symbol ? token2Symbol : token1Symbol,
+        amount: amountToTrade,
+        gain,
+      });
+      await dbService.storeActivity({
+        message: `[${pair}][DRY RUN] Would swap ${amountToTrade.toFixed(8)} ${currentToken} → ${swapOutAmount.toFixed(8)} ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`,
+        type: "info",
+      });
+    } else {
+      try {
+        console.log(`[${pair}][Iteration ${iteration}] Executing LIVE swap: ${amountToTrade.toFixed(8)} ${currentToken} → ${currentToken === token1Symbol ? token2Symbol : token1Symbol}`);
+        const { executeSwap } = await import("../execution/executeSwap");
+        const signature = await executeSwap({
+          inputMint: fromMint,
+          outputMint: toMint,
+          amountIn: quoteAmountRaw,
+          slippageBps: config.slippageBps,
+          quote: swapQuote,
+        });
+        console.log(`[${pair}][Iteration ${iteration}] Swap transaction sent: ${signature}`);
+
+        // Refresh balances after swap
+        const [newToken1Balance, newToken2Balance] = await Promise.all([
+          getTokenBalance(token1.mint, token1.decimals),
+          getTokenBalance(token2.mint, token2.decimals),
+        ]);
+        const newTotalBalance = newToken1Balance + newToken2Balance;
+        const actualGain = newTotalBalance - totalBalance;
+
+        await dbService.storeTrade({
+          pair,
+          type: "SWAP",
+          from: currentToken,
+          to: currentToken === token1Symbol ? token2Symbol : token1Symbol,
+          amount: amountToTrade,
+          gain: actualGain,
+          signature,
+        });
+
+        await dbService.storeActivity({
+          message: `[${pair}] Swap executed: ${amountToTrade.toFixed(8)} → ${newTotalBalance.toFixed(8)} (+${actualGain.toFixed(8)}) | TX: ${signature}`,
+          type: "success",
+        });
+      } catch (swapError: any) {
+        consecutiveErrors++;
+        await dbService.storeActivity({
+          message: `[${pair}] Swap failed: ${swapError.message || swapError}`,
+          type: "error",
+        });
+
+        if (consecutiveErrors >= config.maxConsecutiveErrors) {
+          await dbService.storeActivity({
+            message: `[${pair}] Kill-switch: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`,
+            type: "warning",
+          });
+        }
+      }
+    }
+  } catch (error: any) {
+    consecutiveErrors++;
+    await dbService.storeActivity({
+      message: `[${pair}] Error in iteration #${iteration}: ${error.message || error}`,
+      type: "error",
+    });
+
+    await dbService.updateBotState({
+      pair,
+      status: consecutiveErrors >= config.maxConsecutiveErrors ? "error" : "running",
+      startTime: state?.startTime || new Date(),
+      iteration,
+      holding: token1Balance > token2Balance ? token1Symbol : token2Symbol,
+      token1Balance,
+      token2Balance,
+      totalBalance,
+      initialBalance,
+      ratio: 1.0,
+      spread: 0,
+      action: "ERROR",
+      consecutiveErrors,
+    });
+
+    throw error;
+  }
+}
+
