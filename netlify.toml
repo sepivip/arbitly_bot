@@ -7,7 +7,7 @@
   node_bundler = "esbuild"
   
 [functions.bot-run]
-  included_files = ["node_modules/@coral-xyz/**", "node_modules/@solana/**", "node_modules/@neondatabase/**", "node_modules/drizzle-orm/**", "config/**"]
+  external_node_modules = ["@coral-xyz/anchor", "@solana/web3.js", "@solana/spl-token", "@neondatabase/serverless", "drizzle-orm"]
 
 [[redirects]]
   from = "/*"
