@@ -26,27 +26,34 @@ function getDirname(): string {
 // Resolve config path - works with both ts-node, compiled JS, and ES modules
 function getConfigPath(): string {
   const currentDir = getDirname();
+  const cwd = process.cwd();
   
-  // Try multiple possible paths
+  // Try multiple possible paths (Netlify functions run from /var/task)
   const possiblePaths = [
-    join(process.cwd(), "config", "meanReversion.config.json"),
-    join(process.cwd(), "..", "config", "meanReversion.config.json"),
+    join(cwd, "config", "meanReversion.config.json"),
+    join(cwd, "..", "config", "meanReversion.config.json"),
+    join("/var/task", "config", "meanReversion.config.json"), // Netlify function path
+    join("/var/task", "..", "config", "meanReversion.config.json"),
     join(currentDir, "../../config/meanReversion.config.json"),
     join(currentDir, "../../../config/meanReversion.config.json"),
     join(currentDir, "../config/meanReversion.config.json"),
+    join(currentDir, "config/meanReversion.config.json"),
   ];
   
   for (const path of possiblePaths) {
     try {
       readFileSync(path, "utf-8");
+      console.log(`Config file found at: ${path}`);
       return path;
-    } catch {
+    } catch (err) {
       // Try next path
     }
   }
   
-  // If none found, return the most likely one
-  return join(process.cwd(), "config", "meanReversion.config.json");
+  // If none found, return the most likely one (will throw error with helpful message)
+  const defaultPath = join(cwd, "config", "meanReversion.config.json");
+  console.error(`Config file not found. Tried paths: ${possiblePaths.join(", ")}`);
+  return defaultPath;
 }
 
 const CONFIG_PATH = getConfigPath();
