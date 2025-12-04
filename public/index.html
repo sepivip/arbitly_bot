@@ -617,10 +617,10 @@
       }
     }
 
-    // Poll state every 2 seconds (dashboard updates only)
+    // Poll state every 1 minute (matches bot execution frequency)
     function startPolling() {
       fetchState();
-      pollInterval = setInterval(fetchState, 2000);
+      pollInterval = setInterval(fetchState, 60000); // 60 seconds = 1 minute
     }
 
     // Start polling on page load (dashboard only - bot runs separately)
