@@ -1,43 +1,42 @@
 import { Connection, Keypair } from "@solana/web3.js";
 import { mainnetPRC, privateKey } from "./loadEnv";
 
-// Import from main package instead of deep imports to avoid bundling issues
-import { AnchorProvider } from "@coral-xyz/anchor";
-import { bs58 } from "@coral-xyz/anchor";
+// Lazy initialization to avoid module load errors with @coral-xyz/anchor
+let _connection: Connection | null = null;
+let _payer: Keypair | null = null;
+let _bs58: any = null;
 
-// Initialize bs58 lazily
 async function getBs58() {
-  if (!bs58) {
-    try {
-      const bytesModule = await import("@coral-xyz/anchor/dist/cjs/utils/bytes.js");
-      bs58 = bytesModule.bs58;
-    } catch (error: any) {
-      // Fallback to main package
-      const anchorModule = await import("@coral-xyz/anchor");
-      bs58 = anchorModule.bs58 || (await import("@coral-xyz/anchor/dist/cjs/utils/bytes.js")).bs58;
-    }
+  if (!_bs58) {
+    // Use dynamic import to avoid bundling issues
+    const bytesModule = await import("@coral-xyz/anchor/dist/cjs/utils/bytes.js");
+    _bs58 = bytesModule.bs58;
   }
-  return bs58;
+  return _bs58;
 }
 
-// Create connection and payer (will throw if env vars not set, which is expected)
-let connection: Connection;
-let payer: Keypair;
-
-// Initialize lazily to avoid module load errors
+// Initialize connection and payer lazily
 async function initialize() {
-  if (!connection || !payer) {
-    connection = new Connection(mainnetPRC, "processed");
+  if (!_connection || !_payer) {
+    _connection = new Connection(mainnetPRC, "processed");
     const bs58Module = await getBs58();
-    payer = Keypair.fromSecretKey(bs58Module.decode(privateKey));
+    _payer = Keypair.fromSecretKey(bs58Module.decode(privateKey));
   }
-  return { connection, payer };
+  return { connection: _connection, payer: _payer };
 }
 
-// Export getters that initialize on first use
-export const getConnection = () => initialize().then(({ connection }) => connection);
-export const getPayer = () => initialize().then(({ payer }) => payer);
+// Export async getters
+export async function getConnection(): Promise<Connection> {
+  const { connection } = await initialize();
+  return connection;
+}
 
-// For backward compatibility, export as promises that resolve to the values
-export const connection = initialize().then(({ connection }) => connection);
-export const payer = initialize().then(({ payer }) => payer);
+export async function getPayer(): Promise<Keypair> {
+  const { payer } = await initialize();
+  return payer;
+}
+
+// Export initialization function
+export async function initConnectionAndPayer() {
+  return initialize();
+}

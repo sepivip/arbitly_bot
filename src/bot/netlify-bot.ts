@@ -29,6 +29,8 @@ const DRY_RUN = process.env.DRY_RUN === "true" || process.env.DRY_RUN === "1";
  * Get token balance in human-readable units
  */
 async function getTokenBalance(mint: PublicKey, decimals: number): Promise<number> {
+  const connection = await getConnection();
+  const payer = await getPayer();
   try {
     const ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
     const accountInfo = await getAccount(connection, ata);
@@ -50,8 +52,6 @@ async function getTokenBalance(mint: PublicKey, decimals: number): Promise<numbe
  * Refresh balances and determine current holding
  */
 async function refreshBalancesAndHolding(): Promise<{ holding: Holding; cbBalance: number; wbBalance: number; totalBtc: number }> {
-  const connection = getConnection();
-  const payer = getPayer();
   const [cbBalance, wbBalance] = await Promise.all([
     getTokenBalance(TOKENS.CBBTC.mint, TOKENS.CBBTC.decimals),
     getTokenBalance(TOKENS.WBTC.mint, TOKENS.WBTC.decimals),
@@ -76,8 +76,6 @@ function toRawAmount(amountBtc: number, decimals: number = 8): bigint {
 export async function runBotIteration(): Promise<void> {
   // Initialize connection and payer first
   await initConnectionAndPayer();
-  const connection = getConnection();
-  const payer = getPayer();
   
   // Get or initialize state
   let state = await dbService.getBotState();

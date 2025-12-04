@@ -27,8 +27,8 @@ export async function executeSwap({
   slippageBps?: number;
   quote: JupiterQuoteResponse; // Use the quote we already have
 }): Promise<string> {
-  const connection = getConnection();
-  const payer = getPayer();
+  const connection = await getConnection();
+  const payer = await getPayer();
   // Use the quote passed in (from Lite API or wherever it came from)
   // Fetch swap transaction from Jupiter Lite API
   const swapResponse = await fetchSwapInstructions(quote, payer.publicKey.toBase58());
