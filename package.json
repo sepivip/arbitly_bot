@@ -22,6 +22,7 @@
     "simulate-transactions": "ts-node ./src/tools/simulateTransactions.ts",
     "test-new-logic": "ts-node ./src/tools/testNewLogic.ts",
     "check-balance": "ts-node ./src/tools/checkBalance.ts",
+    "check-tsla-balance": "ts-node ./src/tools/checkTslaBalance.ts",
     "build": "echo 'Build complete - static files in public/'",
     "db:setup": "ts-node ./scripts/setup-neon-db.ts",
     "db:generate": "drizzle-kit generate",

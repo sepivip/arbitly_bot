@@ -17,20 +17,33 @@ const config = loadMeanReversionConfig();
 /**
  * Get token balance in human-readable units
  */
-async function getTokenBalance(mint: PublicKey, decimals: number): Promise<number> {
+async function getTokenBalance(mint: PublicKey, decimals: number, tokenSymbol?: string): Promise<number> {
   const connection = await getConnection();
   const payer = await getPayer();
   try {
     const ata = getAssociatedTokenAddressSync(mint, payer.publicKey);
+    if (tokenSymbol) {
+      console.log(`[Balance Check] ${tokenSymbol} - ATA: ${ata.toBase58()}, Mint: ${mint.toBase58()}`);
+    }
     const accountInfo = await getAccount(connection, ata);
-    return Number(accountInfo.amount) / 10 ** decimals;
+    const balance = Number(accountInfo.amount) / 10 ** decimals;
+    if (tokenSymbol) {
+      console.log(`[Balance Check] ${tokenSymbol} - Balance: ${balance.toFixed(8)} (raw: ${accountInfo.amount.toString()})`);
+    }
+    return balance;
   } catch (error: any) {
     const errorMsg = error.message || error.toString();
+    if (tokenSymbol) {
+      console.log(`[Balance Check] ${tokenSymbol} - Error: ${errorMsg}`);
+    }
     if (
       errorMsg.includes("could not find account") ||
       errorMsg.includes("TokenAccountNotFoundError") ||
       errorMsg.includes("Invalid param: could not find account")
     ) {
+      if (tokenSymbol) {
+        console.log(`[Balance Check] ${tokenSymbol} - Account not found, returning 0`);
+      }
       return 0;
     }
     throw error;
@@ -57,9 +70,12 @@ export async function runPairIteration(pairConfig: PairConfig): Promise<void> {
 
   // Get current balances
   console.log(`[${pair}][Iteration ${iteration}] Checking balances...`);
+  console.log(`[${pair}][Iteration ${iteration}] Wallet: ${(await getPayer()).publicKey.toBase58()}`);
+  console.log(`[${pair}][Iteration ${iteration}] Token1 (${token1Symbol}) Mint: ${token1.mint.toBase58()}`);
+  console.log(`[${pair}][Iteration ${iteration}] Token2 (${token2Symbol}) Mint: ${token2.mint.toBase58()}`);
   const [token1Balance, token2Balance] = await Promise.all([
-    getTokenBalance(token1.mint, token1.decimals),
-    getTokenBalance(token2.mint, token2.decimals),
+    getTokenBalance(token1.mint, token1.decimals, token1Symbol),
+    getTokenBalance(token2.mint, token2.decimals, token2Symbol),
   ]);
 
   const holding = token1Balance > token2Balance ? token1Symbol : token2Symbol;
