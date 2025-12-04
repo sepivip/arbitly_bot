@@ -29,3 +29,14 @@ build/
 
 # PM2
 .pm2/
+
+# Netlify
+.netlify/
+dist/
+
+# Drizzle
+drizzle/
+
+# Environment
+.env.local
+.env.production

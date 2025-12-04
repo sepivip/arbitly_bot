@@ -1,10 +1,14 @@
 import { config } from "dotenv";
+import { getEnv, requireEnv } from "./netlify-env";
 
-config()
+// Only load dotenv in local development (not in Netlify)
+if (typeof Netlify === 'undefined') {
+  config();
+}
 
-const privateKey = process.env.PRIVATE_KEY || process.exit();
-const mainnetPRC = process.env.MAINNET_RPC || process.exit();
-const upperAmountWithDecimal = parseInt(process.env.UPPER_AMOUNT_WITH_DECIMAL || "0")
+const privateKey = requireEnv('PRIVATE_KEY');
+const mainnetPRC = requireEnv('MAINNET_RPC');
+const upperAmountWithDecimal = parseInt(getEnv('UPPER_AMOUNT_WITH_DECIMAL') || "0");
 
 export {
     privateKey,

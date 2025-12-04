@@ -8,6 +8,7 @@ A fully automated mean-reversion trading bot for Solana that watches BTC wrapper
 - **Mean Reversion Strategy**: Swaps when spreads exceed thresholds (default: 0.15%)
 - **Safety Features**: Kill-switch for extreme spreads, error backoff, dry-run mode
 - **Paper Trading**: Simulation mode for testing strategies without real funds
+- **Web Dashboard**: Real-time monitoring UI with live metrics, trade history, and activity logs
 - **Zero Fees**: Uses Jupiter Lite API (no platform fees, no API key required)
 - **Production Ready**: PM2 deployment configuration included
 
@@ -70,6 +71,12 @@ npm run bot:dry-run
 ```bash
 npm run bot
 ```
+
+**Live Trading with Web Dashboard:**
+```bash
+npm run bot:ui
+```
+Then open http://localhost:3000 in your browser to view the real-time dashboard.
 
 ## 📊 How It Works
 
@@ -174,6 +181,8 @@ solana-mean-reversion-bot/
 | `npm run sim` | Paper trading simulation |
 | `npm run bot` | Run live bot |
 | `npm run bot:dry-run` | Run bot in dry-run mode |
+| `npm run bot:ui` | Run live bot with web dashboard (http://localhost:3000) |
+| `npm run bot:ui:dry-run` | Run bot in dry-run mode with web dashboard |
 | `npm run generate-keypair` | Generate new Solana keypair |
 | `npm run print-btc-prices` | Print current BTC wrapper prices |
 | `npm run check-balance` | Check wallet balances |

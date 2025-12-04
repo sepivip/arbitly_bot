@@ -8,6 +8,7 @@ import { Holding } from "./strategy/types";
 import { executeSwap } from "./execution/executeSwap";
 import { sleep } from "./utils";
 import { loadMeanReversionConfig } from "./config/meanReversion";
+import { stateManager } from "./ui/stateManager";
 
 // Load configuration from file
 let config: ReturnType<typeof loadMeanReversionConfig>;
@@ -103,8 +104,13 @@ async function main() {
   if (totalBtc < config.minTradeBtc) {
     console.error(`❌ Error: Total balance (${totalBtc.toFixed(8)} BTC) is below minimum trade size (${config.minTradeBtc} BTC)`);
     console.error(`   Please fund your wallet with at least ${config.minTradeBtc} BTC`);
+    stateManager.setStatus("error");
+    stateManager.addActivity(`Error: Insufficient balance (${totalBtc.toFixed(8)} BTC < ${config.minTradeBtc} BTC)`, "error");
     process.exit(1);
   }
+
+  // Initialize state manager
+  stateManager.initialize(totalBtc, holding, cbBalance, wbBalance);
 
   let iteration = 0;
   let consecutiveErrors = 0;
@@ -188,6 +194,19 @@ async function main() {
       const spreadEmoji = spreadPercent >= config.upperThreshold * 100 ? "💰" : spreadPercent <= config.neutralBand * 100 ? "⚖️" : "📊";
       const gainEmoji = tokenGainPercent > 0 ? "📈" : tokenGainPercent < 0 ? "📉" : "➡️";
       
+      // Update state manager
+      stateManager.updateIteration({
+        iteration,
+        holding,
+        cbBalance,
+        wbBalance,
+        totalBtc,
+        ratio: actualRatio,
+        spread: actualRatio - 1, // Signed spread
+        action: action.type,
+        consecutiveErrors,
+      });
+
       console.log(`\n[${timestamp}] 🔄 Iteration #${iteration}`);
       console.log(`  💼 Holding: ${holding === "CBBTC" ? "🟡 cbBTC" : "🟠 WBTC"} (${currentBalance.toFixed(8)} BTC)`);
       console.log(`  ${spreadEmoji} Spread: ${spreadPercent >= 0 ? '+' : ''}${spreadPercent.toFixed(4)}% | ${isCheaper === "cbBTC" ? "🟡 cbBTC cheaper" : "🟠 WBTC cheaper"}`);
@@ -197,8 +216,10 @@ async function main() {
 
       // Kill-switch: Check for extreme spreads (possible depeg)
       if (actualSpread > config.extremeSpreadThreshold) {
-        console.log(`  🚨 KILL-SWITCH: Extreme spread detected (${(actualSpread * 100).toFixed(2)}% > ${(config.extremeSpreadThreshold * 100).toFixed(2)}%)`);
+        const msg = `Kill-switch: Extreme spread detected (${(actualSpread * 100).toFixed(2)}% > ${(config.extremeSpreadThreshold * 100).toFixed(2)}%)`;
+        console.log(`  🚨 ${msg}`);
         console.log(`  ⚠️  Possible depeg detected. Skipping all trades for safety.`);
+        stateManager.addActivity(msg, "warning");
         await sleep(config.pollIntervalMs);
         continue;
       }
@@ -213,7 +234,9 @@ async function main() {
       const amountToTrade = currentBalance;
 
       if (amountToTrade < config.minTradeBtc) {
-        console.log(`  ⚠️  Trade amount (${amountToTrade.toFixed(8)} BTC) below minimum (${config.minTradeBtc} BTC). Skipping.\n`);
+        const msg = `Trade amount (${amountToTrade.toFixed(8)} BTC) below minimum (${config.minTradeBtc} BTC)`;
+        console.log(`  ⚠️  ${msg}. Skipping.\n`);
+        stateManager.addActivity(msg, "warning");
         await sleep(config.pollIntervalMs);
         continue;
       }
@@ -222,8 +245,19 @@ async function main() {
       const amountRaw = quoteAmountRaw;
 
       if (DRY_RUN) {
+        const gainBtc = swapOutAmount - swapInAmount;
         console.log(`  🔒 [DRY RUN] Would swap: ${amountToTrade.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
         console.log(`  🔒 [DRY RUN] Gain: ${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}% | Slippage: ${config.slippageBps / 100}%\n`);
+        
+        // Record dry-run trade
+        stateManager.recordTrade({
+          type: "DRY_RUN_SWAP",
+          from: holding,
+          to: holding === "CBBTC" ? "WBTC" : "cbBTC",
+          amount: amountToTrade,
+          gain: gainBtc,
+        });
+        stateManager.addActivity(`[DRY RUN] Would swap ${amountToTrade.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`, "info");
       } else {
         console.log(`  🔄 Executing swap: ${amountToTrade.toFixed(8)} ${holding} → ${swapOutAmount.toFixed(8)} ${holding === "CBBTC" ? "WBTC" : "cbBTC"}`);
         console.log(`  💰 Expected gain: ${tokenGainPercent >= 0 ? '+' : ''}${tokenGainPercent.toFixed(4)}%`);
@@ -246,24 +280,43 @@ async function main() {
 
           // Refresh balances
           const refreshed = await refreshBalancesAndHolding();
+          const oldTotalBtc = totalBtc;
           holding = refreshed.holding;
           cbBalance = refreshed.cbBalance;
           wbBalance = refreshed.wbBalance;
           totalBtc = refreshed.totalBtc;
+          const actualGain = totalBtc - oldTotalBtc;
 
           console.log(`  📈 Updated: 🟡 ${cbBalance.toFixed(8)} cbBTC | 🟠 ${wbBalance.toFixed(8)} WBTC | Total: ${totalBtc.toFixed(8)} BTC`);
           console.log(`  💼 New holding: ${holding === "CBBTC" ? "🟡 cbBTC" : "🟠 WBTC"}\n`);
           
+          // Record successful trade
+          stateManager.recordTrade({
+            type: "SWAP",
+            from: holding === "CBBTC" ? "WBTC" : "CBBTC", // Previous holding
+            to: holding,
+            amount: amountToTrade,
+            gain: actualGain,
+            signature,
+          });
+          stateManager.addActivity(`Swap executed: ${amountToTrade.toFixed(8)} → ${totalBtc.toFixed(8)} BTC (+${actualGain.toFixed(8)})`, "success");
+          
           consecutiveErrors = 0; // Reset error counter on successful swap
         } catch (swapError: any) {
           consecutiveErrors++;
-          console.error(`  ❌ Swap failed: ${swapError.message || swapError}`);
+          const errorMsg = `Swap failed: ${swapError.message || swapError}`;
+          console.error(`  ❌ ${errorMsg}`);
+          stateManager.addActivity(errorMsg, "error");
+          stateManager.setErrorCount(consecutiveErrors);
           
           if (consecutiveErrors >= config.maxConsecutiveErrors) {
-            console.error(`\n🚨 KILL-SWITCH: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`);
+            const killMsg = `Kill-switch: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`;
+            console.error(`\n🚨 ${killMsg}`);
             console.error(`   Backing off for ${config.errorBackoffMs}ms before retrying...`);
+            stateManager.addActivity(killMsg, "warning");
             await sleep(config.errorBackoffMs);
             consecutiveErrors = 0; // Reset after backoff
+            stateManager.setErrorCount(0);
           } else {
             console.log(`  ⏸️  Continuing to next iteration... (${consecutiveErrors}/${config.maxConsecutiveErrors} errors)\n`);
           }
@@ -273,13 +326,19 @@ async function main() {
       await sleep(config.pollIntervalMs);
     } catch (error: any) {
       consecutiveErrors++;
-      console.error(`❌ Error in iteration #${iteration}:`, error.message || error);
+      const errorMsg = `Error in iteration #${iteration}: ${error.message || error}`;
+      console.error(`❌ ${errorMsg}`);
+      stateManager.addActivity(errorMsg, "error");
+      stateManager.setErrorCount(consecutiveErrors);
 
       if (consecutiveErrors >= config.maxConsecutiveErrors) {
-        console.error(`\n🚨 KILL-SWITCH: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`);
+        const killMsg = `Kill-switch: Too many consecutive errors (${consecutiveErrors}/${config.maxConsecutiveErrors})`;
+        console.error(`\n🚨 ${killMsg}`);
         console.error(`   Backing off for ${config.errorBackoffMs}ms before retrying...`);
+        stateManager.addActivity(killMsg, "warning");
         await sleep(config.errorBackoffMs);
         consecutiveErrors = 0; // Reset after backoff
+        stateManager.setErrorCount(0);
       } else {
         console.log(`Retrying in ${config.pollIntervalMs}ms... (${consecutiveErrors}/${config.maxConsecutiveErrors} errors)\n`);
         await sleep(config.pollIntervalMs);

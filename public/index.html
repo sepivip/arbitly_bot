@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mean Reversion Bot Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-primary: #1e1e1e;
+      --bg-secondary: #2a2a2a;
+      --bg-card: #252525;
+      --text-primary: #fafafa;
+      --text-secondary: #a0a0a0;
+      --accent-green: #10b981;
+      --accent-green-dark: #059669;
+      --accent-red: #ef4444;
+      --accent-yellow: #f59e0b;
+      --border-color: #3a3a3a;
+      --shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    body {
+      font-family: 'Manrope', -apple-system, 'system-ui', 'SF Pro Text', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      padding: 0;
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    .header {
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      padding: 20px 40px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow);
+    }
+
+    .header-content {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .logo {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--accent-green);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo::before {
+      content: '🔄';
+      font-size: 28px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-left: 15px;
+    }
+
+    .status-running {
+      background: rgba(16, 185, 129, 0.2);
+      color: var(--accent-green);
+      border: 1px solid var(--accent-green);
+    }
+
+    .status-stopped {
+      background: rgba(160, 160, 160, 0.2);
+      color: var(--text-secondary);
+      border: 1px solid var(--text-secondary);
+    }
+
+    .status-error {
+      background: rgba(239, 68, 68, 0.2);
+      color: var(--accent-red);
+      border: 1px solid var(--accent-red);
+    }
+
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 40px 20px;
+    }
+
+    .page-title {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .page-title h1 {
+      font-size: 42px;
+      font-weight: 800;
+      margin-bottom: 10px;
+      background: linear-gradient(135deg, var(--accent-green) 0%, #34d399 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .page-title p {
+      font-size: 16px;
+      color: var(--text-secondary);
+      margin-bottom: 40px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: var(--shadow);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 12px rgba(0, 0, 0, 0.4);
+    }
+
+    .card h2 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card h2::before {
+      content: '';
+      width: 4px;
+      height: 20px;
+      background: var(--accent-green);
+      border-radius: 2px;
+    }
+
+    .metric {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .metric:last-child {
+      border-bottom: none;
+    }
+
+    .metric-label {
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .metric-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .metric-value.positive {
+      color: var(--accent-green);
+    }
+
+    .metric-value.negative {
+      color: var(--accent-red);
+    }
+
+    .holding-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    .holding-cbbtc {
+      background: rgba(251, 243, 199, 0.1);
+      color: #fbbf24;
+      border: 1px solid rgba(251, 191, 36, 0.3);
+    }
+
+    .holding-wbtc {
+      background: rgba(254, 215, 170, 0.1);
+      color: #fb923c;
+      border: 1px solid rgba(251, 146, 60, 0.3);
+    }
+
+    .spread-indicator {
+      font-size: 32px;
+      font-weight: 800;
+      margin: 10px 0;
+      letter-spacing: -0.5px;
+    }
+
+    .spread-positive {
+      color: var(--accent-green);
+    }
+
+    .spread-negative {
+      color: var(--accent-red);
+    }
+
+    .spread-neutral {
+      color: var(--text-secondary);
+    }
+
+    .trades-list, .activity-list {
+      max-height: 500px;
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+
+    .trades-list::-webkit-scrollbar, .activity-list::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .trades-list::-webkit-scrollbar-track, .activity-list::-webkit-scrollbar-track {
+      background: var(--bg-secondary);
+      border-radius: 3px;
+    }
+
+    .trades-list::-webkit-scrollbar-thumb, .activity-list::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 3px;
+    }
+
+    .trades-list::-webkit-scrollbar-thumb:hover, .activity-list::-webkit-scrollbar-thumb:hover {
+      background: var(--accent-green);
+    }
+
+    .trade-item {
+      padding: 16px;
+      margin-bottom: 12px;
+      background: var(--bg-secondary);
+      border-radius: 12px;
+      border-left: 4px solid var(--accent-green);
+      transition: all 0.2s;
+    }
+
+    .trade-item:hover {
+      background: #2f2f2f;
+      transform: translateX(4px);
+    }
+
+    .trade-item.success {
+      border-left-color: var(--accent-green);
+    }
+
+    .trade-item.error {
+      border-left-color: var(--accent-red);
+    }
+
+    .trade-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .trade-time {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .trade-details {
+      font-size: 14px;
+      color: var(--text-primary);
+      line-height: 1.6;
+    }
+
+    .trade-details strong {
+      color: var(--accent-green);
+      font-weight: 700;
+    }
+
+    .activity-item {
+      padding: 14px;
+      margin-bottom: 10px;
+      border-radius: 12px;
+      font-size: 13px;
+      border-left: 4px solid var(--border-color);
+      background: var(--bg-secondary);
+    }
+
+    .activity-item.info {
+      border-left-color: #3b82f6;
+      background: rgba(59, 130, 246, 0.05);
+    }
+
+    .activity-item.success {
+      border-left-color: var(--accent-green);
+      background: rgba(16, 185, 129, 0.05);
+    }
+
+    .activity-item.warning {
+      border-left-color: var(--accent-yellow);
+      background: rgba(245, 158, 11, 0.05);
+    }
+
+    .activity-item.error {
+      border-left-color: var(--accent-red);
+      background: rgba(239, 68, 68, 0.05);
+    }
+
+    .activity-time {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .uptime {
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .link {
+      color: var(--accent-green);
+      text-decoration: none;
+      font-weight: 600;
+      transition: color 0.2s;
+    }
+
+    .link:hover {
+      color: var(--accent-green-dark);
+      text-decoration: underline;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-secondary);
+      padding: 40px 20px;
+      font-size: 14px;
+    }
+
+    .empty-state::before {
+      content: '📊';
+      font-size: 48px;
+      display: block;
+      margin-bottom: 12px;
+      opacity: 0.5;
+    }
+
+    @media (max-width: 768px) {
+      .container {
+        padding: 20px 16px;
+      }
+
+      .page-title h1 {
+        font-size: 32px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+
+      .header {
+        padding: 16px 20px;
+      }
+
+      .header-content {
+        flex-direction: column;
+        gap: 12px;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-content">
+      <div class="logo">
+        Mean Reversion Bot
+        <span id="statusBadge" class="status-badge status-stopped">Stopped</span>
+      </div>
+      <div class="uptime" id="uptime">Uptime: --</div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="page-title">
+      <h1>Mean Reversion Tracker</h1>
+      <p>Monitor real-time arbitrage opportunities between cbBTC and WBTC on Solana</p>
+    </div>
+
+    <div class="grid">
+      <!-- Current Status -->
+      <div class="card">
+        <h2>📊 Current Status</h2>
+        <div class="metric">
+          <span class="metric-label">Iteration</span>
+          <span class="metric-value" id="iteration">0</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Holding</span>
+          <span id="holding" class="holding-badge">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Action</span>
+          <span class="metric-value" id="action">--</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Errors</span>
+          <span class="metric-value" id="errors">0</span>
+        </div>
+      </div>
+
+      <!-- Balances -->
+      <div class="card">
+        <h2>💰 Balances</h2>
+        <div class="metric">
+          <span class="metric-label">🟡 cbBTC</span>
+          <span class="metric-value" id="cbBalance">0.00000000</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">🟠 WBTC</span>
+          <span class="metric-value" id="wbBalance">0.00000000</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Total BTC</span>
+          <span class="metric-value" id="totalBtc">0.00000000</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Initial BTC</span>
+          <span class="metric-value" id="initialBtc">0.00000000</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Gain/Loss</span>
+          <span class="metric-value" id="gainLoss">+0.00000000</span>
+        </div>
+      </div>
+
+      <!-- Price Info -->
+      <div class="card">
+        <h2>📈 Price Information</h2>
+        <div class="metric">
+          <span class="metric-label">Ratio (WBTC/cbBTC)</span>
+          <span class="metric-value" id="ratio">1.000000</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Spread</span>
+          <span class="spread-indicator" id="spread">0.00%</span>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Last Update</span>
+          <span class="metric-value" id="lastUpdate" style="font-size: 14px;">--</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <!-- Recent Trades -->
+      <div class="card">
+        <h2>🔄 Recent Trades</h2>
+        <div class="trades-list" id="tradesList">
+          <div class="empty-state">No trades yet</div>
+        </div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="card">
+        <h2>📝 Activity Log</h2>
+        <div class="activity-list" id="activityList">
+          <div class="empty-state">No activity yet</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let pollInterval: number | null = null;
+
+    async function fetchState() {
+      try {
+        const response = await fetch('/api/state');
+        const state = await response.json();
+        updateUI(state);
+      } catch (error) {
+        console.error('Failed to fetch state:', error);
+      }
+    }
+
+    function updateUI(state) {
+      // Status badge
+      const statusBadge = document.getElementById('statusBadge');
+      statusBadge.textContent = state.status.charAt(0).toUpperCase() + state.status.slice(1);
+      statusBadge.className = `status-badge status-${state.status}`;
+
+      // Uptime
+      const uptime = document.getElementById('uptime');
+      if (state.status === 'running' && state.startTime) {
+        const startTime = new Date(state.startTime);
+        const seconds = Math.floor((Date.now() - startTime.getTime()) / 1000);
+        const hours = Math.floor(seconds / 3600);
+        const minutes = Math.floor((seconds % 3600) / 60);
+        const secs = seconds % 60;
+        uptime.textContent = `Uptime: ${hours}h ${minutes}m ${secs}s`;
+      } else {
+        uptime.textContent = 'Uptime: --';
+      }
+
+      // Current status
+      document.getElementById('iteration').textContent = state.iteration || 0;
+      const holdingEl = document.getElementById('holding');
+      holdingEl.textContent = state.holding || '--';
+      if (state.holding) {
+        holdingEl.className = `holding-badge holding-${state.holding.toLowerCase()}`;
+      }
+      document.getElementById('action').textContent = state.action || '--';
+      document.getElementById('errors').textContent = state.consecutiveErrors || 0;
+
+      // Balances
+      document.getElementById('cbBalance').textContent = (state.cbBalance || 0).toFixed(8);
+      document.getElementById('wbBalance').textContent = (state.wbBalance || 0).toFixed(8);
+      document.getElementById('totalBtc').textContent = (state.totalBtc || 0).toFixed(8);
+      document.getElementById('initialBtc').textContent = (state.initialBtc || 0).toFixed(8);
+      
+      const gainLoss = (state.totalBtc || 0) - (state.initialBtc || 0);
+      const gainLossEl = document.getElementById('gainLoss');
+      gainLossEl.textContent = (gainLoss >= 0 ? '+' : '') + gainLoss.toFixed(8);
+      gainLossEl.className = `metric-value ${gainLoss >= 0 ? 'positive' : 'negative'}`;
+
+      // Price info
+      document.getElementById('ratio').textContent = (state.ratio || 1.0).toFixed(6);
+      const spreadPercent = ((state.spread || 0) * 100).toFixed(4);
+      const spreadEl = document.getElementById('spread');
+      spreadEl.textContent = ((state.spread || 0) >= 0 ? '+' : '') + spreadPercent + '%';
+      spreadEl.className = `spread-indicator ${
+        (state.spread || 0) > 0.0015 ? 'spread-positive' : 
+        (state.spread || 0) < -0.0015 ? 'spread-negative' : 
+        'spread-neutral'
+      }`;
+
+      if (state.lastUpdate) {
+        const lastUpdate = new Date(state.lastUpdate);
+        document.getElementById('lastUpdate').textContent = lastUpdate.toLocaleTimeString();
+      }
+
+      // Recent trades
+      const tradesList = document.getElementById('tradesList');
+      if (!state.recentTrades || state.recentTrades.length === 0) {
+        tradesList.innerHTML = '<div class="empty-state">No trades yet</div>';
+      } else {
+        tradesList.innerHTML = state.recentTrades.slice(0, 20).map(trade => {
+          const time = new Date(trade.timestamp).toLocaleString();
+          const gainClass = trade.gain >= 0 ? 'success' : 'error';
+          const signatureLink = trade.signature 
+            ? `<a href="https://solscan.io/tx/${trade.signature}" target="_blank" class="link">View TX →</a>`
+            : '';
+          return `
+            <div class="trade-item ${gainClass}">
+              <div class="trade-header">
+                <span class="trade-time">${time}</span>
+                ${signatureLink}
+              </div>
+              <div class="trade-details">
+                ${trade.type}: ${trade.amount.toFixed(8)} ${trade.from} → ${trade.to}<br>
+                Gain: <strong>${trade.gain >= 0 ? '+' : ''}${trade.gain.toFixed(8)} BTC</strong>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Activity log
+      const activityList = document.getElementById('activityList');
+      if (!state.recentActivity || state.recentActivity.length === 0) {
+        activityList.innerHTML = '<div class="empty-state">No activity yet</div>';
+      } else {
+        activityList.innerHTML = state.recentActivity.slice(0, 30).map(activity => {
+          const time = new Date(activity.timestamp).toLocaleTimeString();
+          return `
+            <div class="activity-item ${activity.type}">
+              <div class="activity-time">${time}</div>
+              <div>${activity.message}</div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // Poll every 2 seconds
+    function startPolling() {
+      fetchState();
+      pollInterval = setInterval(fetchState, 2000);
+    }
+
+    // Start polling on page load
+    startPolling();
+  </script>
+</body>
+</html>
+
